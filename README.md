@@ -1,27 +1,50 @@
-# SerialTest
-[![downloads](https://img.shields.io/github/downloads/wh201906/SerialTest/total?label=GitHub%20release%20downloads)](https://github.com/wh201906/SerialTest/releases)  [![downloads](https://img.shields.io/sourceforge/dt/serialtest.svg?label=SourceForge%20downloads)](https://sourceforge.net/projects/serialtest/)  [![installs](https://img.shields.io/flathub/downloads/io.github.wh201906.serialtest?label=Flathub%20installs)](https://flathub.org/apps/io.github.wh201906.serialtest)  [![translation](https://hosted.weblate.org/widgets/serialtest/-/svg-badge.svg)](https://hosted.weblate.org/engage/serialtest/)  
-[![Windows CI(MinGW-w64)](https://github.com/wh201906/SerialTest/actions/workflows/build-windows-mingw.yml/badge.svg)](https://github.com/wh201906/SerialTest/actions/workflows/build-windows-mingw.yml)  [![Windows CI(MSVC)](https://github.com/wh201906/SerialTest/actions/workflows/build-windows-msvc.yml/badge.svg)](https://github.com/wh201906/SerialTest/actions/workflows/build-windows-msvc.yml)  [![macOS CI](https://github.com/wh201906/SerialTest/actions/workflows/build-macos.yml/badge.svg)](https://github.com/wh201906/SerialTest/actions/workflows/build-macos.yml)  
-A versatile test tool running on Windows/Linux/macOS/Android.  
-Works as data transceiver/realtime plotter/shortcut/file transceiver.  
-Supports serial port, Bluetooth SPP client/server, Bluetooth LE client, TCP client/server, UDP.  
+# SerialTest (Jamin-hub fork)
+
+[![Windows CI(MinGW-w64)](https://github.com/Jamin-hub/SerialTest/actions/workflows/build-windows-mingw.yml/badge.svg)](https://github.com/Jamin-hub/SerialTest/actions/workflows/build-windows-mingw.yml)  [![Windows CI(MSVC)](https://github.com/Jamin-hub/SerialTest/actions/workflows/build-windows-msvc.yml/badge.svg)](https://github.com/Jamin-hub/SerialTest/actions/workflows/build-windows-msvc.yml)  
+A versatile Windows-only test tool for serial ports, Bluetooth, TCP/UDP and PEAK PCAN (CAN / CAN FD).  
+Repository: https://github.com/Jamin-hub/SerialTest  
+Version: 0.3.5.1  
 
 [中文介绍](doc/README/README_zh_CN.md)  
 
-[<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png"
-     alt="Get it on F-Droid"
-     height="80">](https://f-droid.org/packages/priv.wh201906.serialtest/)  
-[<img src="https://flathub.org/assets/badges/flathub-badge-en.png"
-     alt="Download on Flathub"
-     height="60">](https://flathub.org/apps/io.github.wh201906.serialtest)  
+## What's changed in this fork
++ Windows-only build (Android, macOS and Linux targets removed).
++ Miuix-style UI with frosted translucent cards, pill controls, rounded popups and full light/dark themes.
++ Custom accent color: pick any color, or extract a vibrant accent from the current desktop wallpaper.
++ Full PEAK PCAN-Basic support (classic CAN and CAN FD) with a PCAN-View style bit timing page.
++ Frame protocol parser (binary frame / CAN / text line / Modbus) binding to control widgets.
++ Unified send/receive data stream with colored `→` sent and `←` received entries.
++ Simplified Chinese and English UI with translated Qt standard dialogs.
++ PCAN-View style CAN receive/transmit frame tables, automatically shown after opening a PCAN device.
++ Protocol results are plotted in real time; added JustFloat (VOFA+) parsing, streaming-safe frame accumulate, field editor with data-type options and new-config templates.
++ Plot data source supports multi-selecting protocol fields with automatic curve names; protocol page re-parses already received data when opened.
++ Protocol page shows live status (received bytes / parsed frames), a Reparse button, and a diagnostic hint with received-data preview when no rule matches.
++ Default config includes a CSV text-line rule (`CsvLine`): `11.1,12.0,13.0\n` is decoded as `ch0`, `ch1`, `ch2`, and extra columns continue as `ch3`, `ch4`, ....
++ Field Settings uses drop-downs / spin boxes for numeric parameters, while name, unit and key are typed directly; the protocol page has a Test Parse dialog to try one frame of text or HEX data.
++ Fixed frame segments (header, tail, length field, checksum) are edited in Field Settings, with 13 common checksum algorithms and an explicit "from byte / to byte" computation range; binary field offsets are relative to byte 0 of the frame.
++ Original Miuix blue primary restored; all derived colors now follow Material tonal logic (contrast-based on-colors, tonal containers, state layers and surface tint).
++ Removed the Plot page "Advanced" toggle and its separator/style row.
++ Material 3 Expressive dynamic color: wallpaper extraction now returns 5 coordinated hues, expanded into primary / secondary / tertiary / neutral tonal roles; tabs, headers, group titles, sliders, progress bars, surfaces and plot curves use the full palette. The Settings page shows a 5-color palette preview.
++ The parsed-results panel has a Rule selector (All Rules or a single protocol); value cells use compact in-place editors.
++ Smoother UI: theme/accent repolish is deferred and cached, HEX/timestamp rebuilds are batched, PCAN open/close is asynchronous, and turning off "Realtime" buffers incoming bytes until "Update" is clicked instead of dropping them.
++ CAN Transmit frames are editable: double-click CAN-ID / Data / Comment cells (compact in-place editor), or right-click to Edit / Send This Frame / Delete. HEX and Timestamp toggles only affect newly received data (old log entries are kept as-is, no freeze).
++ Log colors separate timestamp, arrow and data: data always uses the default text color; arrow and timestamp use distinct muted direction colors (sent = primary, received = tertiary).
++ Control widgets can bind to multiple protocol fields at once via a checkable multi-select dropdown (saved as `bindFields`); received frames update it from any matched field and transmitted frames include all selected fields. The multi-select popup uses the same rounded Miuix card / accent pill style as normal combo boxes.
++ CAN transmit Period and Trigger columns are editable: enter a period in ms to send cyclic frames automatically, or switch Trigger between Manual / Cyclic (0 ms = Manual). Status bar no longer shows PCAN channel / Tx-ID / classic-CAN details.
++ Trigger cell editor now paints an opaque in-cell background (no doubled/overlapping text), and the bottom-right status bar shows the active PCAN mode and bit rate (e.g. "Classic CAN · 500 kbit/s", "CAN FD · 500 kbit/s / 2 Mbit/s") instead of channel/Tx-ID details.
++ CAN Trace view: the Data page now has "Receive / Transmit" and "Trace" tabs; Trace lists every CAN frame chronologically (timestamp, → Tx / ← Rx, CAN-ID, type, length, data). A "Clear CAN Log" button in the top-right corner clears the receive log and Trace history while keeping configured transmit frames.
++ CAN protocol parsing: default config includes a `CanTelemetry` CAN rule (ID 0x123, four uint16 LE words); Field Settings has a "CAN Match" section for CAN ID / mask / frame type; the Protocol page counts incoming CAN frames, shows a diagnostic hint with the latest CAN frame when nothing matches, and replays stored CAN frames when rules change.
++ CAN Transmit table supports right-click Add Frame; combo popups expand directly below the current combo.
++ Loaded protocol configurations are remembered across restarts; the Protocol page rule selectors (parse result filter and encode/send) show the loaded protocol instead of falling back to examples.
++ Removed the file transceiver feature (File tab, async CRC and file send/receive paths).
++ Default fonts: Microsoft YaHei for the interface and Consolas for log/data fields (configurable in Settings); taller pill tabs keep labels fully visible at any font size, and combo popups (including the editable encoding selector) share one rounded Miuix card with full item list and screen-edge clamping.
++ New logo and repository links updated to https://github.com/Jamin-hub/SerialTest.
 
 ## Features
 <details>
-<summary>Cross-platform</summary>
+<summary>Windows</summary>
 
-+ Supports Windows 7 and later
-+ Supports [most Linux distros](https://flathub.org/setup)
-+ Supports macOS 10.13 (High Sierra) and later
-+ Supports Android 5.0 (Lollipop) and later
++ Supports Windows 7 and later (the only supported platform)
 
 </details>
 
@@ -33,8 +56,6 @@ Supports serial port, Bluetooth SPP client/server, Bluetooth LE client, TCP clie
 + Modify DTR/RTS signals, Show CTS, DSR, DCD, RI(RNG)signals  
 + Save the parameters of the last connection
 + Save connection parameters by port name or device ID then reuse them quickly
-+ (Android: support hardware serial port only, like `/dev/ttyXXX`)
-+ (Android: [Workaround](https://github.com/wh201906/SerialTest/discussions/11#discussioncomment-5892063) for USB serial devices)
 
 </details>
 
@@ -136,16 +157,6 @@ Supports serial port, Bluetooth SPP client/server, Bluetooth LE client, TCP clie
 </details>
 
 <details>
-<summary>File transceiver</summary>
-
-+ Calculate CRC32 checksum quickly
-+ Send with throttle
-+ Stop receiving after specified number of bytes
-+ CRC32 and file IO are handled in separated threads for better performance
-
-</details>
-
-<details>
 <summary>Handy UI</summary>
 
 + Show multiple panels with your preferred layout on a single window
@@ -172,27 +183,13 @@ Supports serial port, Bluetooth SPP client/server, Bluetooth LE client, TCP clie
 
 </details>
 
-<details>
-<summary>Supports Android</summary>
+## Screenshots
 
-+ Small screen support: Force landscape mode
-+ Small screen support: Show sended/received data only
-+ Small screen support: Full screen mode
-+ Drag/Scale gesture support on Plotter
-+ Share text/file to SerialTest then send it
-
-</details>
-
-## Previews
-| Data Panel | Plotter&Data(GIF) | Control Panel(GIF) | Serial Port, Dark Theme |  
-| --- | --- | --- | --- |  
-| ![win_data](doc/previews/win_data.png) | ![mixed_plotter](doc/previews/mixed_plotter.gif) | ![ctrl](doc/previews/ctrl.gif) | ![dark_serial](doc/previews/dark_serial.png) |  
-
-| Bluetooth, Windows | Serial Port, Android | TCP Client, Linux | TCP Server |  
-| --- | --- | --- | --- |  
-| ![win_bluetooth](doc/previews/win_bluetooth.png) | ![android_serial](doc/previews/android_serial.png) | ![linux_tcp_client](doc/previews/linux_tcp_client.png) | ![tcp_server](doc/previews/tcp_server.png) |  
-
-[more previews](doc/previews/previews.md)  
+| Serial data log | CAN Trace view |
+| --- | --- |
+| ![Serial data](doc/previews/serialtest_en_data.png) | ![CAN Trace](doc/previews/serialtest_en_can_trace.png) |
+| **Protocol parsing** | **Miuix theme, fonts & color** |
+| ![Protocol](doc/previews/serialtest_en_protocol.png) | ![Settings](doc/previews/serialtest_en_settings.png) |
 
 ## Tutorials[WIP]
 [1.Connect](doc/tutorials/connect/connect.md)  
@@ -200,88 +197,27 @@ Supports serial port, Bluetooth SPP client/server, Bluetooth LE client, TCP clie
 [3.Plot](doc/tutorials/plot/plot_zh_CN.md)  
 
 ## Demos
-You can write programs on MCU according to the demos in the [demo/](https://github.com/wh201906/SerialTest/tree/master/demo) folder  
+You can write programs on MCU according to the demos in the [demo/](https://github.com/Jamin-hub/SerialTest/tree/master/demo) folder  
 [Demo README](demo/README.md)  
 
-## Binaries for Windows, Android and macOS
-You can download pre-built binaries and Android APK in [release](https://github.com/wh201906/SerialTest/releases) page.  
+## Download and build on Windows
+Pre-built binaries can be downloaded from the [release](https://github.com/Jamin-hub/SerialTest/releases) page.
+The program is portable: extract the archive and run `SerialTest.exe`.
 
-You can also download them in SourceForge  
-[![Download SerialTest](https://a.fsdn.com/con/app/sf-download-button)](https://sourceforge.net/projects/serialtest/files/latest/download)  
-
-The Android app is available on [F-Droid](https://f-droid.org/packages/priv.wh201906.serialtest/) as well.  
-[<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png"
-     alt="Get it on F-Droid"
-     height="80">](https://f-droid.org/packages/priv.wh201906.serialtest/)  
-
-## Build on Linux
-
-<details>
-<summary>Steps</summary>
-
-### 1. Install depencencies
+Requirements for building: Qt 5.15.x (Widgets, SerialPort, Bluetooth, Network, PrintSupport, Svg) with MinGW-w64 or MSVC.
 ```bash
-# sudo add-apt-repository universe
-sudo apt-get update
-# sudo apt-get install git build-essential
-sudo apt-get install qtbase5-dev qt5-qmake libqt5serialport5-dev qtconnectivity5-dev 
-```
-### 2. Get the source code
-```bash
-cd ~
-git clone https://github.com/wh201906/SerialTest.git --depth=1
+git clone https://github.com/Jamin-hub/SerialTest.git --depth=1
 cd SerialTest
-mkdir build && cd build
+mkdir build-win && cd build-win
+qmake ../src/SerialTest.pro
+mingw32-make -j6
 ```
-
-### 3. Choose how to import QCustomplot 
-#### Use QCustomPlot source file（recommended）  
-You need to [download](https://www.qcustomplot.com/release/2.1.1/QCustomPlot-source.tar.gz) QCustomPlot archive, extract the qcustomplot.cpp and qcustomplot.h in the /src folder(replace the existing qcustomplot.h), then build.  
-```bash
-wget https://www.qcustomplot.com/release/2.1.1/QCustomPlot-source.tar.gz
-tar -xzf QCustomPlot-source.tar.gz
-cp qcustomplot-source/qcustomplot.* ../src
-```
-
-#### Use QCustomPlot library  
-If the qcustomplot.cpp doesn't exist in the src/ folder, the qmake will try to find the library file(xxx.so/xxx.dll) in the building directory(where you call the qmake command) and the default library directory.  
-### 4. Build and run
-```bash
-export QT_SELECT=qt5
-qmake ../src
-make -j4 && make clean
-./SerialTest 
-```
-
-</details>
-
-## Install from the Linux software repository
-
-### Flathub
-```bash
-flatpak install flathub io.github.wh201906.serialtest
-# run this app
-flatpak run io.github.wh201906.serialtest
-```
-
-### Arch Linux
-```bash
-# Install the release
-yay -S serialtest
-
-# Install the development version
-yay -S serialtest-git
-```
-
-## Translation
-The project uses Weblate to manage translation.  
-If you'd like to help with the translation, please visit the [Weblate translation page](https://hosted.weblate.org/engage/serialtest/) or create a PR to the `weblate` branch.  
-[![Translation status](https://hosted.weblate.org/widgets/serialtest/-/multi-auto.svg)](https://hosted.weblate.org/engage/serialtest/)  
+PCAN support loads `PCANBasic.dll` from the installed PEAK PCAN-Basic driver at runtime.
 
 ## Change Log
 [Change Log](CHANGELOG.md)
 
 ## License
-The `src/qcustomplot.h` and the files in `src/qdarkstyle/` are licensed under the same licenses as their respective projects.  
+The `src/qcustomplot.h` and `src/qcustomplot.cpp` are licensed under the same licenses as the QCustomPlot project.  
 The source code in `src/` is licensed under [GPL 3.0](LICENSE.GPL).  
 The source code in `demo/`(excluding dependencies), translations, documents and other parts of this project are licensed under [MIT](LICENSE.MIT).  

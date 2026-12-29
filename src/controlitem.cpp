@@ -5,6 +5,7 @@
 #include <QTextCodec>
 #include <QTimer>
 #include <QDateTime>
+#include <QJsonArray>
 
 ControlItem::ControlItem(Type type, QWidget *parent) :
     QWidget(parent),
@@ -43,6 +44,8 @@ void ControlItem::initUI()
     on_suffixTypeBox_currentIndexChanged(ui->suffixTypeBox->currentIndex());
     on_hexBox_stateChanged(ui->hexBox->checkState());
     on_autoBox_stateChanged(ui->autoBox->checkState());
+    ui->bindValueLabel->hide();
+    on_bindBox_stateChanged(ui->bindBox->checkState());
 }
 
 ControlItem::~ControlItem()
@@ -178,6 +181,18 @@ void ControlItem::on_autoBox_stateChanged(int arg1)
 
 void ControlItem::on_sendButton_clicked()
 {
+    if(m_applyingRx)
+        return;
+    if(isBindingEnabled() && bindDirection() != "rx" && m_ruleDirections.value(bindRule(), "both") != "rx"
+       && !bindRule().isEmpty() && !bindFields().isEmpty())
+    {
+        QVariantMap values;
+        const QVariant value = currentValue();
+        for(const QString &field : bindFields())
+            values[field] = value;
+        emit sendFrameRequest(bindRule(), values);
+        return;
+    }
     QByteArray data;
     if(ui->prefixBox->isChecked())
     {
@@ -281,6 +296,30 @@ bool ControlItem::load(const QJsonObject& dict)
     ui->maxEdit->setText(dict["max"].toString());
     ui->stepEdit->setText(dict["step"].toString());
 
+    // Protocol binding (optional, backward compatible with old control panel configs)
+    ui->bindBox->setChecked(dict["bindEnabled"].toBool());
+    const QString savedRule = dict["bindRule"].toString();
+    QStringList savedFields;
+    if(dict.contains("bindFields") && dict["bindFields"].isArray())
+    {
+        for(const QJsonValue &v : dict["bindFields"].toArray())
+            if(!v.toString().isEmpty())
+                savedFields << v.toString();
+    }
+    if(savedFields.isEmpty() && !dict["bindField"].toString().isEmpty())
+        savedFields << dict["bindField"].toString();
+    m_pendingBindRule = savedRule;
+    m_pendingBindFields = savedFields;
+    ui->bindRuleBox->blockSignals(true);
+    ui->bindRuleBox->setCurrentText(savedRule);
+    ui->bindRuleBox->blockSignals(false);
+    ui->bindFieldBox->setItems(m_fieldsByRule.value(savedRule), savedFields);
+    int bindDirIndex = 0;
+    QString bindDirStr = dict["bindDir"].toString("both");
+    if(bindDirStr == "rx") bindDirIndex = 1;
+    else if(bindDirStr == "tx") bindDirIndex = 2;
+    ui->bindDirBox->setCurrentIndex(bindDirIndex);
+
     ui->slider->blockSignals(true);
     ui->checkBox->blockSignals(true);
     ui->spinBox->blockSignals(true);
@@ -334,6 +373,14 @@ QJsonObject ControlItem::save()
     data["min"] = ui->minEdit->text();
     data["max"] = ui->maxEdit->text();
     data["step"] = ui->stepEdit->text();
+    data["bindEnabled"] = ui->bindBox->isChecked();
+    data["bindRule"] = ui->bindRuleBox->currentText();
+    data["bindField"] = bindField();
+    QJsonArray bindFieldsArray;
+    for(const QString &f : bindFields())
+        bindFieldsArray.append(f);
+    data["bindFields"] = bindFieldsArray;
+    data["bindDir"] = bindDirection();
     if(type == Command)
         data["content"] = ui->CMDEdit->text();
     else if(type == Slider)
@@ -368,5 +415,135 @@ void ControlItem::onSliderReleased()
     if(currTimestamp - m_lastSliderReleasedTimestamp > 5)
         on_sendButton_clicked();
     m_lastSliderReleasedTimestamp = currTimestamp;
+}
+
+void ControlItem::setAvailableBindings(const QStringList& rules, const QMap<QString, QStringList>& fieldsByRule,
+                                       const QMap<QString, QString>& ruleDirections)
+{
+    m_fieldsByRule = fieldsByRule;
+    m_ruleDirections = ruleDirections;
+    const QString oldRule = ui->bindRuleBox->currentText().isEmpty() ? m_pendingBindRule : ui->bindRuleBox->currentText();
+    QStringList oldFields = ui->bindFieldBox->selectedItems();
+    if(oldFields.isEmpty())
+        oldFields = m_pendingBindFields;
+    m_pendingBindRule.clear();
+    m_pendingBindFields.clear();
+    ui->bindRuleBox->blockSignals(true);
+    ui->bindRuleBox->clear();
+    ui->bindRuleBox->addItems(rules);
+    int idx = ui->bindRuleBox->findText(oldRule);
+    ui->bindRuleBox->setCurrentIndex(idx >= 0 ? idx : 0);
+    ui->bindRuleBox->blockSignals(false);
+    const QString rule = ui->bindRuleBox->currentText();
+    ui->bindFieldBox->blockSignals(true);
+    ui->bindFieldBox->setItems(m_fieldsByRule.value(rule), oldFields);
+    ui->bindFieldBox->blockSignals(false);
+}
+
+void ControlItem::on_bindBox_stateChanged(int arg1)
+{
+    Q_UNUSED(arg1)
+    bool enabled = ui->bindBox->isChecked();
+    ui->bindRuleBox->setVisible(enabled);
+    ui->bindFieldBox->setVisible(enabled);
+    ui->bindDirBox->setVisible(enabled);
+    if(!enabled)
+        ui->bindValueLabel->hide();
+    emit bindingChanged();
+}
+
+void ControlItem::on_bindRuleBox_currentTextChanged(const QString& text)
+{
+    const QStringList oldFields = ui->bindFieldBox->selectedItems();
+    ui->bindFieldBox->blockSignals(true);
+    ui->bindFieldBox->setItems(m_fieldsByRule.value(text), oldFields);
+    ui->bindFieldBox->blockSignals(false);
+    emit bindingChanged();
+}
+
+bool ControlItem::isBindingEnabled() const
+{
+    return ui->bindBox->isChecked();
+}
+
+QString ControlItem::bindRule() const
+{
+    return ui->bindRuleBox->currentText();
+}
+
+QString ControlItem::bindField() const
+{
+    const QStringList list = ui->bindFieldBox->selectedItems();
+    return list.isEmpty() ? QString() : list.first();
+}
+
+QStringList ControlItem::bindFields() const
+{
+    return ui->bindFieldBox->selectedItems();
+}
+
+QString ControlItem::bindDirection() const
+{
+    int idx = ui->bindDirBox->currentIndex();
+    if(idx == 1) return QStringLiteral("rx");
+    if(idx == 2) return QStringLiteral("tx");
+    return QStringLiteral("both");
+}
+
+QVariant ControlItem::currentValue() const
+{
+    switch(type)
+    {
+    case Command:
+    {
+        QString text = ui->CMDEdit->text().trimmed();
+        if(ui->hexBox->isChecked())
+            return QVariant(QByteArray::fromHex(text.toLatin1()));
+        bool ok = false;
+        double d = text.toDouble(&ok);
+        if(ok && !text.isEmpty())
+            return QVariant(d);
+        return QVariant(text);
+    }
+    case Slider: return QVariant(ui->slider->value());
+    case CheckBox: return QVariant(ui->checkBox->isChecked());
+    case SpinBox: return QVariant(ui->spinBox->value());
+    }
+    return QVariant();
+}
+
+void ControlItem::applyRxValue(const QVariant& value)
+{
+    if(!isBindingEnabled() || bindDirection() == "tx")
+        return;
+    m_applyingRx = true;
+    bool numeric = false;
+    double num = value.toDouble(&numeric);
+    if(type == Slider && numeric)
+    {
+        int iv = qBound(ui->slider->minimum(), qRound(num), ui->slider->maximum());
+        ui->slider->blockSignals(true);
+        ui->slider->setValue(iv);
+        ui->slider->blockSignals(false);
+        ui->sliderEdit->setText(QString::number(iv));
+    }
+    else if(type == SpinBox && numeric)
+    {
+        ui->spinBox->blockSignals(true);
+        ui->spinBox->setValue(num);
+        ui->spinBox->blockSignals(false);
+    }
+    else if(type == CheckBox)
+    {
+        bool checked = value.type() == QVariant::Bool ? value.toBool() : (numeric && num != 0);
+        ui->checkBox->blockSignals(true);
+        ui->checkBox->setChecked(checked);
+        ui->checkBox->blockSignals(false);
+    }
+    ui->bindValueLabel->setText(tr("Rx: %1").arg(value.type() == QVariant::Bool
+                                                ? (value.toBool() ? "1" : "0")
+                                                : value.toString()));
+    ui->bindValueLabel->show();
+    m_applyingRx = false;
 }
 

@@ -176,6 +176,13 @@
        </widget>
       </item>
       <item>
+       <widget class="QLabel" name="bindValueLabel">
+        <property name="text">
+         <string notr="true"/>
+        </property>
+       </widget>
+      </item>
+      <item>
        <widget class="QPushButton" name="sendButton">
         <property name="text">
          <string>Send</string>
@@ -187,7 +194,9 @@
    </item>
    <item>
     <widget class="QWidget" name="confGrp" native="true">
-     <layout class="QHBoxLayout" name="horizontalLayout">
+     <layout class="QVBoxLayout" name="confLayout">
+      <item>
+       <layout class="QHBoxLayout" name="horizontalLayout">
       <property name="leftMargin">
        <number>0</number>
       </property>
@@ -396,7 +405,72 @@
         </property>
        </widget>
       </item>
-     </layout>
+      </layout>
+     </item>
+     <item>
+      <layout class="QHBoxLayout" name="bindLayout">
+       <item>
+        <widget class="QCheckBox" name="bindBox">
+         <property name="text">
+          <string>Bind Protocol</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QComboBox" name="bindRuleBox">
+         <property name="sizeAdjustPolicy">
+          <enum>QComboBox::AdjustToContents</enum>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="MultiSelectComboBox" name="bindFieldBox">
+         <property name="sizeAdjustPolicy">
+          <enum>QComboBox::AdjustToContents</enum>
+         </property>
+         <property name="minimumSize">
+          <size>
+           <width>150</width>
+           <height>0</height>
+          </size>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QComboBox" name="bindDirBox">
+         <item>
+          <property name="text">
+           <string>Both</string>
+          </property>
+         </item>
+         <item>
+          <property name="text">
+           <string>Rx</string>
+          </property>
+         </item>
+         <item>
+          <property name="text">
+           <string>Tx</string>
+          </property>
+         </item>
+        </widget>
+       </item>
+       <item>
+        <spacer name="bindSpacer">
+         <property name="orientation">
+          <enum>Qt::Horizontal</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>40</width>
+           <height>20</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+      </layout>
+     </item>
+    </layout>
     </widget>
    </item>
    <item>
@@ -420,6 +494,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>MultiSelectComboBox</class>
+   <extends>QComboBox</extends>
+   <header>multicombobox.h</header>
+  </customwidget>
+ </customwidgets>
  <resources/>
  <connections/>
 </ui>

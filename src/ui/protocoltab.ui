@@ -1,0 +1,210 @@
+<?xml version='1.0' encoding='utf-8'?>
+<ui version="4.0">
+ <class>ProtocolTab</class>
+ <widget class="QWidget" name="ProtocolTab">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>900</width>
+    <height>600</height>
+   </rect>
+  </property>
+  <layout class="QVBoxLayout" name="protoMainLayout">
+   <item>
+    <layout class="QHBoxLayout" name="protoToolbar">
+     <item>
+      <widget class="QCheckBox" name="proto_enableBox">
+       <property name="text">
+        <string>Enable Protocol Parsing</string>
+       </property>
+      </widget>
+     </item>
+     <item><widget class="QPushButton" name="proto_newButton"><property name="text"><string>New</string></property></widget></item><item><widget class="QPushButton" name="proto_fieldsButton"><property name="text"><string>Fields...</string></property></widget></item><item><widget class="QPushButton" name="proto_testButton"><property name="text"><string>Test Parse...</string></property></widget></item><item>
+      <widget class="QPushButton" name="proto_loadButton">
+       <property name="text">
+        <string>Load Config...</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="proto_saveButton">
+       <property name="text">
+        <string>Save Config...</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="proto_exampleButton">
+       <property name="text">
+        <string>Load Example</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <spacer name="protoSpacer">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>40</width>
+         <height>20</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="QLabel" name="proto_statusLabel">
+       <property name="text">
+        <string notr="true" />
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QSplitter" name="protoSplitter">
+     <property name="orientation">
+      <enum>Qt::Horizontal</enum>
+     </property>
+     <widget class="QWidget" name="protoSendWidget" native="true">
+      <layout class="QVBoxLayout" name="protoSendLayout">
+       <item>
+        <widget class="QLabel" name="proto_sendTitle">
+         <property name="text">
+          <string>Encode / Send Frame</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="protoRuleLayout">
+         <item>
+          <widget class="QLabel" name="proto_ruleLabel">
+           <property name="text">
+            <string>Rule:</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QComboBox" name="proto_ruleBox" />
+         </item>
+        </layout>
+       </item>
+       <item>
+        <widget class="QTableWidget" name="proto_fieldTable">
+         <property name="editTriggers">
+          <set>QAbstractItemView::AllEditTriggers</set>
+         </property>
+         <column>
+          <property name="text">
+           <string>Field</string>
+          </property>
+         </column>
+         <column>
+          <property name="text">
+           <string>Value</string>
+          </property>
+         </column>
+         <column>
+          <property name="text">
+           <string>Type</string>
+          </property>
+         </column>
+        </widget>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="protoSendButtons">
+         <item>
+          <widget class="QPushButton" name="proto_sendButton">
+           <property name="text">
+            <string>Send Frame</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <spacer name="protoSendSpacer">
+           <property name="orientation">
+            <enum>Qt::Horizontal</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>40</width>
+             <height>20</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="protoLogWidget" native="true">
+      <layout class="QVBoxLayout" name="protoLogLayout">
+       <item>
+        <layout class="QHBoxLayout" name="protoLogTitleLayout">
+         <item>
+          <widget class="QLabel" name="proto_logTitle">
+           <property name="text">
+            <string>Decoded Frames</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <spacer name="protoLogSpacer">
+           <property name="orientation">
+            <enum>Qt::Horizontal</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>40</width>
+             <height>20</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+         <item><widget class="QLabel" name="proto_logRuleLabel"><property name="text"><string>Rule:</string></property></widget></item><item><widget class="QComboBox" name="proto_logRuleBox"><property name="sizeAdjustPolicy"><enum>QComboBox::AdjustToContents</enum></property><property name="minimumSize"><size><width>120</width><height>1</height></size></property></widget></item><item><widget class="QPushButton" name="proto_reparseButton"><property name="text"><string>Reparse</string></property><property name="toolTip"><string>Re-parse all received bytes with the current rules</string></property></widget></item><item>
+          <widget class="QPushButton" name="proto_clearLogButton">
+           <property name="text">
+            <string>Clear Log</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </item>
+       <item><widget class="QLabel" name="proto_hintLabel"><property name="text"><string /></property><property name="wordWrap"><bool>true</bool></property><property name="textInteractionFlags"><set>Qt::TextSelectableByMouse</set></property></widget></item><item>
+        <widget class="QTableWidget" name="proto_logTable">
+         <property name="editTriggers">
+          <set>QAbstractItemView::NoEditTriggers</set>
+         </property>
+         <column>
+          <property name="text">
+           <string>Time</string>
+          </property>
+         </column>
+         <column>
+          <property name="text">
+           <string>Type</string>
+          </property>
+         </column>
+         <column>
+          <property name="text">
+           <string>Rule</string>
+          </property>
+         </column>
+         <column>
+          <property name="text">
+           <string>Fields</string>
+          </property>
+         </column>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources />
+ <connections />
+</ui>

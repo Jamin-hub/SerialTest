@@ -2,6 +2,48 @@
 
 [中文](doc/CHANGELOG/CHANGELOG_zh_CN.md)  
 
+## V0.3.5.1
++ Trace tab label simplified to "Trace"; added "Clear CAN Log" on the CAN data view (clears receive log and Trace, keeps configured transmit frames).
++ Loaded protocol configs persist across restarts; parse-result and encode/send rule selectors show the loaded protocol (single-rule configs select it directly).
++ Removed the file transceiver feature (File tab, FileXceiver, AsyncCRC, related UI/translations/docs).
++ Encoding selector popup and all other combo popups now use the unified rounded Miuix card: correct item heights, full list display, screen-edge clamping and consistent pill highlight (no clipped bottom items or square corners).
++ Fixed CAN "Receive / Transmit" and "Trace" pill tab labels being clipped: tabs use a 32px content height with centered text and wider horizontal padding.
++ Default fonts changed to Microsoft YaHei (UI) and Consolas (log/data); Settings shows and applies both, including the log view.
++ Version bumped to 0.3.5.1; README updated with new screenshots and obsolete previews/file-transfer docs removed.
+
+## Fork changes (Jamin-hub)
+
++ Windows-only build: removed Android, macOS and Linux support.
++ Miuix-style light/dark UI with frosted cards, pill controls, rounded popups and custom accent color (including picking a color from the desktop wallpaper).
++ Added PEAK PCAN-Basic support (classic CAN and CAN FD) with a PCAN-View style bit timing configuration page.
++ Added frame protocol parser (binary frame / CAN / text line / Modbus) with control-widget binding.
++ Merged send/receive data into one log stream: sent data is shown in the accent color with `→`, received data in the default color with `←`.
++ Unified UI language to Simplified Chinese and English, including Qt standard dialogs.
++ Fixed clipped labels in the PCAN timing page and unified control sizes; replaced the application logo.
++ Added PCAN-View style CAN receive/transmit frame tables and auto-switch to Data page when a PCAN device opens.
++ Linked protocol decoding to plotting with per-field data source selection; added JustFloat (VOFA+) streaming parser, protocol field editor and new config templates.
++ Data page hides serial controls in CAN mode; right-click the CAN Transmit table to add frames; stronger theme contrast.
++ Plot data source supports multi-select with synced graph names; protocol log reparses already received data; combo popups anchor below the editor.
++ Protocol page shows live received/parsed counters, a Reparse button and a mismatch hint with hex/text preview of the latest data.
++ Default config adds CSV text-line rule `CsvLine` with automatic channels (ch0, ch1, ch2, ...).
++ Field Settings uses selection/numeric controls with validation; name, unit and key are plain text inputs. Added Test Parse dialog for text/HEX single-frame testing.
++ Fixed frame segments (header, tail, length field, checksum) are configurable in Field Settings; added 13 common checksum algorithms with an explicit "from byte / to byte" computation range and checksum position/byte order. Binary field offsets now start at byte 0 of the whole frame.
++ Restored the original Miuix blue primary and switched all derived colors to Material tonal roles (on-color by contrast, tonal containers, state layers, surface tint).
++ Removed the Plot page "Advanced" toggle and its splitter/style row (fixed defaults: line frame separator, comma data separator, line style).
++ Material 3 Expressive color: 5 wallpaper hues or harmonious hue rotations generate primary/secondary/tertiary/neutral tonal roles; multi-hue surfaces, container-colored tabs/headers, gradient controls, palette preview in Settings and coordinated curve colors.
++ Parsed results can be filtered by rule (All Rules / single protocol); value cells edit directly inside the table.
++ Responsiveness: cached/deferred theme repolish, batched log rebuild (HEX/timestamp toggles), asynchronous PCAN initialize/uninitialize, and buffered receive data when "Realtime" is off (shown by Update).
++ CAN transmit frames can be edited in place (CAN-ID, Data, Comment) and managed by right-click Edit / Send This Frame / Delete.
++ HEX and Timestamp toggles now apply only to newly received data; existing entries are not rebuilt. Log timestamps, arrows and message bodies use separate colors (data = default text, sent/received arrows = primary/tertiary, timestamps = muted direction tint).
++ Control binding fields support multi-select (checkable dropdown, `bindFields` array); RX picks any matched field and TX writes all selected fields.
++ CAN transmit Period / Trigger mode are editable (Cyclic sends automatically every N ms, Manual stops); status bar PCAN channel / Tx-ID info removed; multi-select popup restyled to match Miuix combo popups.
++ Fixed the Trigger cell editor text overlapping the underlying cell (opaque in-cell background); the bottom-right status bar shows PCAN mode and bit rate (Classic CAN / CAN FD, nominal & data bitrate).
++ Added a CAN Trace tab (all RX/TX frames chronologically with time, direction, ID, type, length, data); added CAN rule support in the default protocol config, CAN ID/mask/frame-type settings in Field Settings, and CAN frame diagnostics/replay on the Protocol page.
++ Trace tab label simplified to "Trace"; added a "Clear CAN Log" button in the CAN view (clears receive log and Trace, keeps transmit frames).
++ Loaded protocol configurations persist across restarts; parse-result and encode/send rule selectors now show the loaded protocol (single-rule configs select it directly instead of "All Rules").
++ Removed the file transceiver feature (File tab, FileXceiver, AsyncCRC and related translations/sources).
++ Updated repository links to https://github.com/Jamin-hub/SerialTest.
+
 ## V0.3.5
 + Improve BLE compatibility by adding support for WriteNoResponse operation (commit 0e5c82ea6c)
 + Improve serial port compatibility by allowing non-fatal errors when setting DTR/RTS in the connecting process (commit cae854bcdd)

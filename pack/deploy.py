@@ -1,6 +1,5 @@
 import os, sys, shutil
 from win32api import GetFileVersionInfo
-from json import load
 from re import fullmatch, IGNORECASE
 
 
@@ -22,7 +21,6 @@ print("Target Name", targetName)
 
 src32Dir = ""
 src64Dir = ""
-srcAndroidDir = ""
 dirList = os.listdir("../")
 
 for i in dirList:
@@ -35,33 +33,25 @@ for i in dirList:
         src32Dir = "../" + i
     elif i.endswith("64_bit-Release"):
         src64Dir = "../" + i
-    elif "Android" in i and i.endswith("Release"):
-        srcAndroidDir = "../" + i
 
 src32Path = src32Dir + "/release/" + targetName + ".exe"
 src64Path = src64Dir + "/release/" + targetName + ".exe"
-AndroidConf = srcAndroidDir + "/android-build/build/outputs/apk/debug/output.json"
-srcAndroidPath = srcAndroidDir + "/android-build/build/outputs/apk/debug/android-build-debug.apk"
 print("Target Files:")
 print(src32Path)
 print(src64Path)
-print(srcAndroidPath)
 
 ver32 = getPEVersion(src32Path)
 ver64 = getPEVersion(src64Path)
-verAndroid = load(open(AndroidConf))[0]["apkData"]["versionName"]
 print("Versions:")
 print("win32:", ver32)
 print("win64:", ver64)
-print("Android:", verAndroid)
-if ver32 != ver64 or ver64 != verAndroid:
+if ver32 != ver64:
     print("WARNING!")
     print("Version names are not the same!")
 dst32Dir = "./" + ver32 + "-win32"
 dst64Dir = "./" + ver64 + "-win64"
 dst32Path = dst32Dir + "/" + targetName + ".exe"
 dst64Path = dst64Dir + "/" + targetName + ".exe"
-dstAndroidPath = "./" + verAndroid + "-android.apk"
 
 if os.path.exists(dst32Dir) and os.path.exists(dst32Path):
     print(dst32Path, "exists, replacing...")
@@ -78,11 +68,6 @@ elif not os.path.exists(dst64Dir):
     print(dst64Dir, "doesn't exist, creating...")
     shutil.copytree("./64", dst64Dir)
 shutil.copyfile(src64Path, dst64Path)
-
-if os.path.exists(dstAndroidPath) :
-    print(dstAndroidPath, "exists, replacing...")
-    os.remove(dstAndroidPath)
-shutil.copyfile(srcAndroidPath, dstAndroidPath)
 
 use7z = input("Compress?(y/N)")
 if fullmatch("yes|y", use7z, IGNORECASE):

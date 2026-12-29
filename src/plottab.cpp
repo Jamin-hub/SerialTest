@@ -1,7 +1,14 @@
-﻿#include "plottab.h"
+#include "plottab.h"
 #include "ui_plottab.h"
 
 #include "legenditemdialog.h"
+#include "miuixstyle.h"
+
+#include <QCheckBox>
+#include <QMenu>
+#include <QWidgetAction>
+#include <QToolButton>
+#include <algorithm>
 
 PlotTab::PlotTab(QWidget *parent) :
     QWidget(parent),
@@ -12,7 +19,10 @@ PlotTab::PlotTab(QWidget *parent) :
     m_randEngine = new std::default_random_engine;
     doubleRegex = new QRegularExpression("-?\\d*\\.?\\d+"); // for +xxxxx and xxxxx. , just get xxxxx
     doubleRegex->optimize();
-    on_plot_advancedBox_stateChanged(Qt::Unchecked); // hide
+    // The advanced splitter/style row has been removed; these are the fixed defaults.
+    plotFrameSeparator = "\n";
+    plotDataSeparator = ",";
+    plotClearFlag.clear();
 }
 
 PlotTab::~PlotTab()
@@ -31,13 +41,6 @@ void PlotTab::initSettings()
     // savePlotPreference() must be called after plot_dataNumBox is changed, so the signal is not connected there.
     connect(ui->plot_legendCheckBox, &QCheckBox::clicked, this, &PlotTab::savePlotPreference);
     connect(ui->plot_tracerCheckBox, &QCheckBox::clicked, this, &PlotTab::savePlotPreference);
-    connect(ui->plot_frameSpTypeBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &PlotTab::savePlotPreference);
-    connect(ui->plot_frameSpEdit, &QLineEdit::editingFinished, this, &PlotTab::savePlotPreference);
-    connect(ui->plot_dataSpTypeBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &PlotTab::savePlotPreference);
-    connect(ui->plot_dataSpEdit, &QLineEdit::editingFinished, this, &PlotTab::savePlotPreference);
-    connect(ui->plot_clearFlagTypeBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &PlotTab::savePlotPreference);
-    connect(ui->plot_clearFlagEdit, &QLineEdit::editingFinished, this, &PlotTab::savePlotPreference);
-    connect(ui->plot_plotStyleBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &PlotTab::savePlotPreference);
 
 }
 
@@ -189,10 +192,12 @@ void PlotTab::changeGraphNum(int newNum)
     {
         std::uniform_int_distribution<int> dist(10, 235);
         auto rng = std::bind(dist, std::ref(*m_randEngine));
+        const QVector<QColor> palette = MiuixStyle::accentSeries();
         for(int i = 0; i < delta; i++)
         {
             currGraph = ui->qcpWidget->addGraph();
-            currGraph->setPen(QColor(rng(), rng(), rng()));
+            currGraph->setPen(palette.isEmpty() ? QColor(rng(), rng(), rng())
+                                                : palette.at(ui->qcpWidget->graphCount() % palette.size()));
             currGraph->setSelectable(QCP::stWhole);
         }
     }
@@ -201,6 +206,7 @@ void PlotTab::changeGraphNum(int newNum)
         delta = -delta;
         for(int i = 0; i < delta; i++)
             ui->qcpWidget->removeGraph(ui->qcpWidget->graphCount() - 1);
+        m_protoChannels.clear();
     }
 }
 
@@ -219,6 +225,7 @@ void PlotTab::clearGraph()
     for(int i = 0; i < num; i++)
         ui->qcpWidget->graph(i)->data()->clear(); // use data()->clear() rather than data().clear()
     plotBuf->clear();
+    m_protoCounter = 0;
     ui->qcpWidget->replot();
 }
 
@@ -226,11 +233,6 @@ void PlotTab::on_plot_legendCheckBox_stateChanged(int arg1)
 {
     ui->qcpWidget->legend->setVisible(arg1 == Qt::Checked);
     ui->qcpWidget->replot();
-}
-
-void PlotTab::on_plot_advancedBox_stateChanged(int arg1)
-{
-    ui->plot_advancedWidget->setVisible(arg1 == Qt::Checked);
 }
 
 void PlotTab::updateTracer(double x)
@@ -295,83 +297,6 @@ void PlotTab::onQCPSelectionChanged()
     plotSelectedName = ui->qcpWidget->legend->itemWithPlottable(graph)->plottable()->name();
 }
 
-void PlotTab::on_plot_frameSpTypeBox_currentIndexChanged(int index)
-{
-    ui->plot_frameSpEdit->setVisible(index != 2 && index != 3);
-    if(index == 0)
-    {
-        if(ui->plot_frameSpEdit->text().isEmpty()) // empty separator is not allowed
-            ui->plot_frameSpEdit->setText(plotFrameSeparator);
-        else
-            plotFrameSeparator = ui->plot_frameSpEdit->text();
-    }
-    else if(index == 1) // empty separator is not allowed
-    {
-        QByteArray newSp = QByteArray::fromHex(ui->plot_frameSpEdit->text().toLatin1());
-        if(ui->plot_frameSpEdit->text() == "") // empty separator is not allowed
-            ui->plot_frameSpEdit->setText(newSp.toHex(' '));
-        else
-            plotFrameSeparator = newSp;
-    }
-    else if(index == 2)
-        plotFrameSeparator = "\r\n";
-    else if(index == 3)
-        plotFrameSeparator = "\n";
-}
-
-void PlotTab::on_plot_dataSpTypeBox_currentIndexChanged(int index)
-{
-    ui->plot_dataSpEdit->setVisible(index != 2 && index != 3);
-    if(index == 0)
-    {
-        if(ui->plot_dataSpEdit->text().isEmpty()) // empty separator is not allowed
-            ui->plot_dataSpEdit->setText(plotDataSeparator);
-        else
-            plotDataSeparator = ui->plot_dataSpEdit->text();
-    }
-    else if(index == 1)
-    {
-        QByteArray newSp = QByteArray::fromHex(ui->plot_dataSpEdit->text().toLatin1());
-        if(ui->plot_dataSpEdit->text() == "") // empty separator is not allowed
-            ui->plot_dataSpEdit->setText(newSp.toHex(' '));
-        else
-            plotDataSeparator = newSp;
-    }
-    else if(index == 2)
-        plotDataSeparator = "\r\n";
-    else if(index == 3)
-        plotDataSeparator = "\n";
-}
-
-
-void PlotTab::on_plot_clearFlagTypeBox_currentIndexChanged(int index)
-{
-    ui->plot_clearFlagEdit->setVisible(index != 0);
-    if(index == 0)
-        plotClearFlag.clear();
-    if(index == 1)
-        plotClearFlag = ui->plot_clearFlagEdit->text();
-    else if(index == 2)
-        plotClearFlag = QByteArray::fromHex(ui->plot_clearFlagEdit->text().toLatin1());
-}
-
-
-void PlotTab::on_plot_clearFlagEdit_editingFinished()
-{
-    on_plot_clearFlagTypeBox_currentIndexChanged(ui->plot_clearFlagTypeBox->currentIndex());
-}
-
-void PlotTab::on_plot_frameSpEdit_editingFinished()
-{
-    on_plot_frameSpTypeBox_currentIndexChanged(ui->plot_frameSpTypeBox->currentIndex());
-}
-
-
-void PlotTab::on_plot_dataSpEdit_editingFinished()
-{
-    on_plot_dataSpTypeBox_currentIndexChanged(ui->plot_dataSpTypeBox->currentIndex());
-}
-
 void PlotTab::on_plot_XTypeBox_currentIndexChanged(int index)
 {
     if(index == 1 && ui->plot_dataNumBox->value() == 1) // use first data as X axis
@@ -394,37 +319,6 @@ void PlotTab::on_plot_XTypeBox_currentIndexChanged(int index)
     }
 }
 
-
-void PlotTab::on_plot_plotStyleBox_currentIndexChanged(int index)
-{
-    if(index == 0)
-    {
-        // line only
-        for(int i = 0; i < ui->qcpWidget->graphCount(); i++)
-        {
-            ui->qcpWidget->graph(i)->setLineStyle(QCPGraph::lsLine);
-            ui->qcpWidget->graph(i)->setScatterStyle(QCPScatterStyle(QCPScatterStyle::ssNone));
-        }
-    }
-    else if(index == 1)
-    {
-        // point only
-        for(int i = 0; i < ui->qcpWidget->graphCount(); i++)
-        {
-            ui->qcpWidget->graph(i)->setLineStyle(QCPGraph::lsNone);
-            ui->qcpWidget->graph(i)->setScatterStyle(QCPScatterStyle(QCPScatterStyle::ssCircle));
-        }
-    }
-    else if(index == 2)
-    {
-        // line with point
-        for(int i = 0; i < ui->qcpWidget->graphCount(); i++)
-        {
-            ui->qcpWidget->graph(i)->setLineStyle(QCPGraph::lsLine);
-            ui->qcpWidget->graph(i)->setScatterStyle(QCPScatterStyle(QCPScatterStyle::ssCircle));
-        }
-    }
-}
 
 void PlotTab::onXAxisChangedByUser(const QCPRange &newRange)
 {
@@ -465,55 +359,63 @@ void PlotTab::savePlotPreference()
     settings->setValue("DataNum", ui->plot_dataNumBox->value());
     settings->setValue("Legend", ui->plot_legendCheckBox->isChecked());
     settings->setValue("Tracer", ui->plot_tracerCheckBox->isChecked());
-    settings->setValue("FrameSp_Type", ui->plot_frameSpTypeBox->currentIndex());
-    settings->setValue("FrameSp_Context", ui->plot_frameSpEdit->text());
-    settings->setValue("DataSp_Type", ui->plot_dataSpTypeBox->currentIndex());
-    settings->setValue("DataSp_Context", ui->plot_dataSpEdit->text());
-    settings->setValue("ClearF_Type", ui->plot_clearFlagTypeBox->currentIndex());
-    settings->setValue("ClearF_Context", ui->plot_clearFlagEdit->text());
-    settings->setValue("PlotStyle", ui->plot_plotStyleBox->currentIndex());
+    QStringList sources = selectedDataSources();
+    sources.sort();
+    settings->setValue("DataSources", sources);
+    settings->setValue("DataSource", sources.contains("raw") || sources.isEmpty() ? QStringLiteral("raw") : sources.first());
     settings->endGroup();
 }
 
 void PlotTab::loadPreference()
 {
-    // default preferences are defined in this function
-    const QString defaultFrameSp = "|";
-    const QString defaultDataSp = ",";
-
     QStringList nameList, colorList;
     int nameNum, colorNum;
 
     settings->beginGroup("SerialTest_Plot");
-    // empty separator is not allowed
-    if(settings->value("FrameSp_Context").toString().isEmpty())
-        settings->setValue("FrameSp_Context", defaultFrameSp);
-    if(settings->value("DataSp_Context").toString().isEmpty())
-        settings->setValue("DataSp_Context", defaultDataSp);
-
-
     ui->plot_enaBox->setChecked(settings->value("Enabled", false).toBool());
     ui->plot_latestBox->setChecked(settings->value("Latest", false).toBool());
     ui->plot_XTypeBox->setCurrentIndex(settings->value("XType", 0).toInt());
     ui->plot_dataNumBox->setValue(settings->value("DataNum", 1).toInt());
     ui->plot_legendCheckBox->setChecked(settings->value("Legend", false).toBool());
     ui->plot_tracerCheckBox->setChecked(settings->value("Tracer", false).toBool());
-    ui->plot_frameSpTypeBox->setCurrentIndex(settings->value("FrameSp_Type", 3).toInt());
-    ui->plot_frameSpEdit->setText(settings->value("FrameSp_Context", defaultFrameSp).toString());
-    ui->plot_dataSpTypeBox->setCurrentIndex(settings->value("DataSp_Type", 0).toInt());
-    ui->plot_dataSpEdit->setText(settings->value("DataSp_Context", defaultDataSp).toString());
-    ui->plot_clearFlagTypeBox->setCurrentIndex(settings->value("ClearF_Type", 1).toInt());
-    ui->plot_clearFlagEdit->setText(settings->value("ClearF_Context", "cls").toString());
-    ui->plot_plotStyleBox->setCurrentIndex(settings->value("PlotStyle", 0).toInt());
     colorList = settings->value("GraphColor", QStringList()).toStringList();
     nameList = settings->value("GraphName", QStringList()).toStringList();
+    QStringList savedSources = settings->value("DataSources", QStringList()).toStringList();
+    if(savedSources.isEmpty())
+    {
+        const QString legacy = settings->value("DataSource", "raw").toString();
+        if(!legacy.isEmpty())
+            savedSources.append(legacy);
+    }
     settings->endGroup();
+    {
+        if(savedSources.isEmpty())
+            savedSources.append("raw");
+        m_selectedSources.clear();
+        for(const QString &src : savedSources)
+        {
+            if(m_sourceLabels.contains(src))
+                m_selectedSources.insert(src);
+        }
+        if(m_selectedSources.isEmpty())
+            m_selectedSources.insert("raw");
+        if(m_selectedSources.contains("raw"))
+        {
+            m_selectedSources.clear();
+            m_selectedSources.insert("raw");
+        }
+        m_updatingSourceUi = true;
+        for(auto it = m_sourceChecks.constBegin(); it != m_sourceChecks.constEnd(); ++it)
+        {
+            if(it.value())
+                it.value()->setChecked(m_selectedSources.contains(it.key()));
+        }
+        m_updatingSourceUi = false;
+        updateSourceButton();
+    }
     settings->beginGroup("SerialTest");
     settings->endGroup();
     changeGraphNum(ui->plot_dataNumBox->value());
-    on_plot_frameSpTypeBox_currentIndexChanged(ui->plot_frameSpTypeBox->currentIndex());
-    on_plot_dataSpTypeBox_currentIndexChanged(ui->plot_dataSpTypeBox->currentIndex());
-    on_plot_clearFlagTypeBox_currentIndexChanged(ui->plot_clearFlagTypeBox->currentIndex());
     // don't use ui->plot_dataNumBox->value() there, the actural num of graphs might be value() or value()-1
     nameNum = ui->qcpWidget->graphCount();
     colorNum = nameNum < colorList.size() ? nameNum : colorList.size();
@@ -537,6 +439,12 @@ void PlotTab::newData(const QByteArray& data)
 
 void PlotTab::processData()
 {
+    if(!hasRawDataSource())
+    {
+        // Protocol data source mode: curves are fed by onProtocolFrameDecoded().
+        plotBuf->clear();
+        return;
+    }
     double currKey = 0;
     bool hasData = false;
     int i;
@@ -596,6 +504,274 @@ void PlotTab::processData()
     ui->qcpWidget->replot(QCustomPlot::rpQueuedReplot);
 }
 
+void PlotTab::setProtocolEngine(ProtocolEngine *engine)
+{
+    if(m_protocolEngine == engine)
+        return;
+    if(m_protocolEngine)
+        disconnect(m_protocolEngine, &ProtocolEngine::configChanged, this, &PlotTab::refreshProtocolSources);
+    m_protocolEngine = engine;
+    if(m_protocolEngine)
+        connect(m_protocolEngine, &ProtocolEngine::configChanged, this, &PlotTab::refreshProtocolSources);
+    refreshProtocolSources();
+}
+
+bool PlotTab::hasRawDataSource() const
+{
+    return m_selectedSources.isEmpty() || m_selectedSources.contains("raw");
+}
+
+QStringList PlotTab::selectedDataSources() const
+{
+    return m_selectedSources.values();
+}
+
+void PlotTab::updateSourceButton()
+{
+    if(!ui || !ui->plot_dataSourceButton)
+        return;
+    QStringList labels;
+    for(const QString &src : m_selectedSources)
+        labels.append(m_sourceLabels.value(src, src));
+    QString text;
+    if(hasRawDataSource() || labels.isEmpty())
+        text = tr("Raw Data");
+    else if(labels.size() == 1)
+        text = labels.first();
+    else
+        text = tr("%1 selected").arg(labels.size());
+    ui->plot_dataSourceButton->setText(text);
+    ui->plot_dataSourceButton->setToolTip(labels.join("\n"));
+}
+
+void PlotTab::refreshProtocolSources()
+{
+    if(!ui || !ui->plot_dataSourceButton)
+        return;
+    if(m_selectedSources.isEmpty())
+        m_selectedSources.insert("raw");
+
+    QHash<QString, QString> labels;
+    labels.insert("raw", tr("Raw Data"));
+    if(m_protocolEngine)
+    {
+        const QVector<ProtocolRule> rules = m_protocolEngine->rules();
+        for(const ProtocolRule &rule : rules)
+        {
+            for(const ProtocolField &f : rule.fields)
+            {
+                QString label = rule.name + " · " + f.name;
+                if(!f.unit.isEmpty())
+                    label += " (" + f.unit + ")";
+                labels.insert("proto:" + rule.name + ":" + f.name, label);
+            }
+        }
+    }
+    // Drop selections whose protocol field no longer exists.
+    QSet<QString> kept;
+    for(const QString &src : m_selectedSources)
+    {
+        if(labels.contains(src))
+            kept.insert(src);
+    }
+    if(kept.isEmpty())
+        kept.insert("raw");
+    if(kept.contains("raw"))
+    {
+        kept.clear();
+        kept.insert("raw");
+    }
+    m_selectedSources = kept;
+    m_sourceLabels = labels;
+
+    QMenu *menu = new QMenu(ui->plot_dataSourceButton);
+    m_sourceChecks.clear();
+    auto addItem = [&](const QString &key, const QString &label)
+    {
+        QWidgetAction *wa = new QWidgetAction(menu);
+        QCheckBox *cb = new QCheckBox(label, menu);
+        cb->setChecked(m_selectedSources.contains(key));
+        connect(cb, &QCheckBox::toggled, this, [this, key](bool checked)
+        {
+            if(m_updatingSourceUi)
+                return;
+            setSourceChecked(key, checked, key == "raw");
+            notifyDataSourcesChanged();
+        });
+        wa->setDefaultWidget(cb);
+        menu->addAction(wa);
+        m_sourceChecks.insert(key, cb);
+    };
+    addItem("raw", tr("Raw Data"));
+    for(auto it = labels.constBegin(); it != labels.constEnd(); ++it)
+    {
+        if(it.key() == "raw")
+            continue;
+        // Insert in protocol definition order rather than QHash order below.
+    }
+    if(m_protocolEngine)
+    {
+        const QVector<ProtocolRule> rules = m_protocolEngine->rules();
+        for(const ProtocolRule &rule : rules)
+        {
+            for(const ProtocolField &f : rule.fields)
+            {
+                const QString key = "proto:" + rule.name + ":" + f.name;
+                addItem(key, labels.value(key));
+            }
+        }
+    }
+    ui->plot_dataSourceButton->setMenu(menu);
+    updateSourceButton();
+}
+
+void PlotTab::setSourceChecked(const QString &source, bool checked, bool exclusive)
+{
+    m_updatingSourceUi = true;
+    if(source == "raw")
+    {
+        if(checked)
+        {
+            m_selectedSources.clear();
+            m_selectedSources.insert("raw");
+        }
+        else
+        {
+            m_selectedSources.remove("raw");
+            if(m_selectedSources.isEmpty())
+                m_selectedSources.insert("raw");
+        }
+    }
+    else
+    {
+        if(checked)
+        {
+            m_selectedSources.remove("raw");
+            m_selectedSources.insert(source);
+        }
+        else
+        {
+            m_selectedSources.remove(source);
+            if(m_selectedSources.isEmpty())
+                m_selectedSources.insert("raw");
+        }
+    }
+    Q_UNUSED(exclusive)
+    for(auto it = m_sourceChecks.constBegin(); it != m_sourceChecks.constEnd(); ++it)
+    {
+        if(it.value())
+            it.value()->setChecked(m_selectedSources.contains(it.key()));
+    }
+    m_updatingSourceUi = false;
+    updateSourceButton();
+}
+
+void PlotTab::notifyDataSourcesChanged()
+{
+    clearGraph();
+    for(const QString &src : m_selectedSources)
+    {
+        if(src.startsWith("proto:"))
+            ensureProtoGraph(src, m_sourceLabels.value(src, src));
+    }
+    updateSourceButton();
+    savePlotPreference();
+}
+
+int PlotTab::ensureProtoGraph(const QString &sourceKey, const QString &label)
+{
+    if(m_protoChannels.contains(sourceKey))
+    {
+        const int existing = m_protoChannels.value(sourceKey);
+        if(existing >= 0 && existing < ui->qcpWidget->graphCount())
+        {
+            ui->qcpWidget->graph(existing)->setName(label);
+            return existing;
+        }
+    }
+    int graphIndex = -1;
+    const QList<int> used = m_protoChannels.values();
+    for(int i = 0; i < ui->qcpWidget->graphCount(); ++i)
+    {
+        if(used.contains(i))
+            continue;
+        QCPGraph *g = ui->qcpWidget->graph(i);
+        if(g && g->dataCount() == 0 && (g->name().isEmpty() || g->name().startsWith("Graph ")))
+        {
+            graphIndex = i;
+            break;
+        }
+    }
+    if(graphIndex < 0)
+    {
+        graphIndex = ui->qcpWidget->graphCount();
+        ui->qcpWidget->addGraph();
+    }
+    QCPGraph *graph = ui->qcpWidget->graph(graphIndex);
+    if(graph)
+    {
+        graph->setSelectable(QCP::stWhole);
+        const QVector<QColor> palette = MiuixStyle::accentSeries();
+        const QColor curveColor = palette.isEmpty()
+            ? QColor::fromHsv((m_protoChannels.size() * 67 + 200) % 360, 210, 235)
+            : palette.at(m_protoChannels.size() % palette.size());
+        graph->setPen(curveColor);
+        graph->setName(label);
+    }
+    m_protoChannels.insert(sourceKey, graphIndex);
+    ui->plot_dataNumBox->blockSignals(true);
+    ui->plot_dataNumBox->setMaximum(qMax(ui->plot_dataNumBox->maximum(), ui->qcpWidget->graphCount()));
+    ui->plot_dataNumBox->setValue(ui->qcpWidget->graphCount());
+    ui->plot_dataNumBox->blockSignals(false);
+    return graphIndex;
+}
+
+void PlotTab::onProtocolFrameDecoded(const DecodedFrame &frame)
+{
+    if(!enabled() || !frame.ok)
+        return;
+    if(hasRawDataSource() || m_selectedSources.isEmpty())
+        return;
+    QStringList keys = frame.fieldOrder;
+    if(keys.isEmpty())
+        keys = frame.fields.keys();
+    int plotted = 0;
+    for(const QString &key : keys)
+    {
+        if(key.endsWith("_unit"))
+            continue;
+        const QString sourceKey = "proto:" + frame.ruleName + ":" + key;
+        if(!m_selectedSources.contains(sourceKey))
+            continue;
+        const QVariant v = frame.fields.value(key);
+        if(!v.isValid())
+            continue;
+        bool ok = false;
+        const double value = v.toDouble(&ok);
+        if(!ok)
+            continue;
+        const QString label = m_sourceLabels.value(sourceKey, frame.ruleName + " · " + key);
+        const int graphIndex = ensureProtoGraph(sourceKey, label);
+        if(graphIndex >= 0 && graphIndex < ui->qcpWidget->graphCount())
+        {
+            ui->qcpWidget->graph(graphIndex)->addData(m_protoCounter, value);
+            ++plotted;
+        }
+    }
+    if(plotted == 0)
+        return;
+    ++m_protoCounter;
+    if(ui->plot_latestBox->isChecked())
+    {
+        ui->qcpWidget->xAxis->blockSignals(true);
+        ui->qcpWidget->xAxis->setRange(m_protoCounter, plotXAxisWidth, Qt::AlignRight);
+        ui->qcpWidget->xAxis->blockSignals(false);
+        if(ui->plot_tracerCheckBox->isChecked())
+            updateTracer(m_protoCounter);
+    }
+    ui->qcpWidget->replot(QCustomPlot::rpQueuedReplot);
+}
+
 void PlotTab::setDecoder(QTextDecoder *decoder)
 {
     if(this->decoder != nullptr)
@@ -605,7 +781,7 @@ void PlotTab::setDecoder(QTextDecoder *decoder)
 
 void PlotTab::onThemeChanged(const QString &themeName)
 {
-    const QStringList darkThemeList = {"qdss_dark"};
+    const QStringList darkThemeList = {"qdss_dark", "miuix_dark"};
     bool isDarkTheme = darkThemeList.contains(themeName);
     ui->qcpWidget->setDarkStyle(isDarkTheme);
 }

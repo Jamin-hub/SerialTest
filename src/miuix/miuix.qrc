@@ -1,0 +1,15 @@
+<RCC>
+    <qresource prefix="/miuix">
+        <file>miuix_light.qss</file>
+        <file>miuix_dark.qss</file>
+        <file>icons/chevron-down-dark.svg</file>
+        <file>icons/chevron-down-light.svg</file>
+        <file>icons/chevron-up-dark.svg</file>
+        <file>icons/chevron-up-light.svg</file>
+        <file>icons/chevron-down-disabled.svg</file>
+        <file>icons/check.svg</file>
+    </qresource>
+    <qresource prefix="/icon">
+        <file alias="icon.png">../icon/icon.png</file>
+    </qresource>
+</RCC>

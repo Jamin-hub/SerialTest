@@ -1,4 +1,4 @@
-﻿#ifndef DEVICETAB_H
+#ifndef DEVICETAB_H
 #define DEVICETAB_H
 
 #include <QWidget>
@@ -10,6 +10,9 @@
 
 #include "mysettings.h"
 #include "connection.h"
+#ifdef Q_OS_WIN
+#include "pcanbackend.h"
+#endif
 
 namespace Ui
 {
@@ -87,11 +90,6 @@ private:
     bool m_isBLECLoaded = false;
 
     void initUI();
-#ifdef Q_OS_ANDROID
-    bool getPermission(const QString& permission);
-    void getRequiredPermission();
-    void getBondedTarget(bool isBLE);
-#endif
     void setBTClientDiscoveryAgent(QBluetoothAddress adapterAddress = QBluetoothAddress());
     void BLEC_addService(const QBluetoothUuid &serviceUUID, QTreeWidgetItem *parentItem = nullptr);
     void BLEC_addCharacteristic(const QLowEnergyCharacteristic& c, QTreeWidgetItem *parentItem);
@@ -102,6 +100,19 @@ private:
     QBluetoothUuid String2UUID(const QString &string);
     QString UUID2String(const QBluetoothUuid &UUID);
     void loadSPPreference(const Connection::SerialPortArgument &arg = Connection::SerialPortArgument(), bool loadPortName = true);
+#ifdef Q_OS_WIN
+    void setupPCANUi();
+    void refreshPCANChannels();
+    Connection::PCANArgument currentPCANArgument() const;
+    void updatePCANModeUi();
+    void rebuildPCANClassicTimings();
+    void applyPCANClassicTiming(int index, bool updateTable, bool updateSample);
+    void rebuildPCANFdOptions();
+    void updatePCANFdResult();
+    QVector<ClassicCanTiming> m_pcanClassicTimings;
+    QVector<FdCanTiming> m_pcanFdNomTimings;
+    QVector<FdCanTiming> m_pcanFdDataTimings;
+#endif
     void loadNetPreference(const Connection::NetworkArgument &arg, Connection::Type type);
     void showNetArgumentHistory(const QList<Connection::NetworkArgument> &arg, Connection::Type type);
     SP_ID SP_getPortID(int rowInList);

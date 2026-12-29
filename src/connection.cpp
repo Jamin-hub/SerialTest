@@ -1,7 +1,14 @@
 ﻿#include "connection.h"
+#include <QDateTime>
 
 #include <QNetworkDatagram>
 #include <QMetaEnum>
+#include <QElapsedTimer>
+#include <QtConcurrent/QtConcurrentRun>
+#include <QFutureWatcher>
+#ifdef Q_OS_WIN
+#include "pcanbackend.h"
+#endif
 
 Connection::Connection(QObject *parent)
     : QObject{parent}
@@ -14,11 +21,24 @@ Connection::Connection(QObject *parent)
     m_TCPSocket = new QTcpSocket();
     m_TCPServer = new QTcpServer();
     m_UDPSocket = new QUdpSocket();
+#ifdef Q_OS_WIN
+    m_pcan = new PcanBackend();
+    m_pcanTimer = new QTimer();
+    m_pcanTimer->setInterval(8);
+    connect(m_pcanTimer, &QTimer::timeout, this, &Connection::PCAN_poll);
+#endif
 
     BTServer_initServiceInfo();
 
     m_pollTimer->setInterval(100); // default interval
     connect(m_pollTimer, &QTimer::timeout, this, &Connection::onPollingTimeout);
+}
+
+Connection::~Connection()
+{
+    // Do not let background PCAN work touch a half-destroyed object.
+    m_pcanInitFuture.waitForFinished();
+    m_pcanCloseFuture.waitForFinished();
 }
 
 Connection::Type Connection::type()
@@ -34,6 +54,9 @@ bool Connection::setType(Type type)
     m_lastSPArgumentValid = false;
     m_lastBTArgumentValid = false;
     m_lastNetArgumentValid = false;
+#ifdef Q_OS_WIN
+    m_lastPCANArgumentValid = false;
+#endif
     updateSignalSlot();
     return true;
 }
@@ -87,6 +110,18 @@ QStringList Connection::getErrorStringList() const
     return m_errorStringList;
 }
 
+#ifdef Q_OS_WIN
+bool Connection::PCAN_isAvailable()
+{
+    return PcanBackend::isAvailable();
+}
+
+QStringList Connection::PCAN_channelList()
+{
+    return PcanBackend::channelList();
+}
+#endif
+
 void Connection::setArgument(SerialPortArgument arg)
 {
     m_currSPArgument = arg;
@@ -102,6 +137,13 @@ void Connection::setArgument(NetworkArgument arg)
     m_currNetArgument = arg;
 }
 
+#ifdef Q_OS_WIN
+void Connection::setArgument(PCANArgument arg)
+{
+    m_currPCANArgument = arg;
+}
+#endif
+
 Connection::SerialPortArgument Connection::getSerialPortArgument()
 {
     return m_currSPArgument;
@@ -111,6 +153,13 @@ Connection::BTArgument Connection::getBTArgument()
 {
     return m_currBTArgument;
 }
+
+#ifdef Q_OS_WIN
+Connection::PCANArgument Connection::getPCANArgument()
+{
+    return m_currPCANArgument;
+}
+#endif
 
 Connection::NetworkArgument Connection::getNetworkArgument(bool fillLocalAddress, bool fillLocalPort)
 {
@@ -342,6 +391,75 @@ void Connection::open()
                                    .arg(m_currNetArgument.localAddress.toString())
                                    .arg(m_currNetArgument.localPort));
     }
+#ifdef Q_OS_WIN
+    else if(m_type == PCAN)
+    {
+        if(m_pcanBusy)
+        {
+            // A previous close/initialize is still finishing in the worker
+            // thread; reopen automatically once it completes instead of
+            // silently dropping the click.
+            m_pcanOpenPending = true;
+            return;
+        }
+        m_pcanOpenPending = false;
+        // CAN_Initialize may block for hundreds of milliseconds; run it off
+        // the UI thread so opening/closing a CAN device never freezes the app.
+        const quint16 channel = m_currPCANArgument.channel;
+        const quint32 baudRate = m_currPCANArgument.baudRate;
+        const bool fd = m_currPCANArgument.fd;
+        const QString fdBitrate = m_currPCANArgument.fdBitrate;
+        const int generation = ++m_pcanGeneration;
+        m_pcanBusy = true;
+        changeState(Connecting);
+        QFutureWatcher<QPair<bool, QString>> *watcher = new QFutureWatcher<QPair<bool, QString>>(this);
+        connect(watcher, &QFutureWatcher<QPair<bool, QString>>::finished, this, [this, watcher, generation]()
+        {
+            const QPair<bool, QString> result = watcher->result();
+            watcher->deleteLater();
+            m_pcanBusy = false;
+            const bool stale = (generation != m_pcanGeneration || m_type != PCAN || m_state != Connecting);
+            if(result.first && stale) // closed or superseded before initialization finished
+            {
+                m_pcanBusy = true;
+                QFutureWatcher<void> *closeWatcher = new QFutureWatcher<void>(this);
+                connect(closeWatcher, &QFutureWatcher<void>::finished, this, [this, closeWatcher]()
+                {
+                    closeWatcher->deleteLater();
+                    PCAN_finishBusy();
+                });
+                m_pcanCloseFuture = QtConcurrent::run([this]() { QMutexLocker locker(&m_pcanMutex); m_pcan->uninitialize(); });
+                closeWatcher->setFuture(m_pcanCloseFuture);
+                return;
+            }
+            if(stale)
+            {
+                PCAN_finishBusy();
+                return;
+            }
+            if(result.first)
+            {
+                m_buf.clear();
+                m_pcanTimer->start();
+                onConnected();
+            }
+            else
+            {
+                changeState(Unconnected);
+                emit connectFailed(result.second);
+            }
+            PCAN_finishBusy();
+        });
+        m_pcanInitFuture = QtConcurrent::run([this, channel, baudRate, fd, fdBitrate]()
+        {
+            QMutexLocker locker(&m_pcanMutex);
+            QString err;
+            const bool ok = m_pcan->initialize(channel, baudRate, fd, fdBitrate, &err);
+            return qMakePair(ok, err);
+        });
+        watcher->setFuture(m_pcanInitFuture);
+    }
+#endif
 }
 
 bool Connection::reopen()
@@ -364,6 +482,14 @@ bool Connection::reopen()
             return false;
         setArgument(m_lastNetArgument);
     }
+#ifdef Q_OS_WIN
+    else if(m_type == PCAN)
+    {
+        if(!m_lastPCANArgumentValid)
+            return false;
+        setArgument(m_lastPCANArgument);
+    }
+#endif
     open();
     return true;
 }
@@ -434,6 +560,31 @@ void Connection::close(bool forced)
     {
         m_UDPSocket->close();
     }
+#ifdef Q_OS_WIN
+    else if(m_type == PCAN)
+    {
+        m_pcanOpenPending = false;
+        m_pcanTimer->stop();
+        ++m_pcanGeneration;
+        if(!m_pcanBusy)
+        {
+            m_pcanBusy = true;
+            QFutureWatcher<void> *watcher = new QFutureWatcher<void>(this);
+            connect(watcher, &QFutureWatcher<void>::finished, this, [this, watcher]()
+            {
+                watcher->deleteLater();
+                PCAN_finishBusy();
+            });
+            m_pcanCloseFuture = QtConcurrent::run([this]()
+            {
+                QMutexLocker locker(&m_pcanMutex);
+                m_pcan->uninitialize();
+            });
+            watcher->setFuture(m_pcanCloseFuture);
+        }
+        // else: the pending initialization will clean itself up in its watcher.
+    }
+#endif
     onDisconnected();
 }
 
@@ -519,7 +670,7 @@ void Connection::BTServer_initServiceInfo()
     //! [Service name, description and provider]
     // m_RfcommServiceInfo.setAttribute(QBluetoothServiceInfo::ServiceName, tr("Bt Chat Server"));
     m_RfcommServiceInfo.setAttribute(QBluetoothServiceInfo::ServiceDescription, tr("Bluetooth SPP Service"));
-    m_RfcommServiceInfo.setAttribute(QBluetoothServiceInfo::ServiceProvider, "wh201906");
+    m_RfcommServiceInfo.setAttribute(QBluetoothServiceInfo::ServiceProvider, "Jamin-hub");
     //! [Service name, description and provider]
 
     //! [Service UUID set]
@@ -592,6 +743,53 @@ void Connection::onReadyRead()
     }
     emit readyRead();
 }
+
+#ifdef Q_OS_WIN
+void Connection::PCAN_finishBusy()
+{
+    m_pcanBusy = false;
+    if(m_pcanOpenPending && m_type == PCAN && m_state == Unconnected)
+    {
+        m_pcanOpenPending = false;
+        open();
+    }
+}
+
+void Connection::PCAN_poll()
+{
+    if(m_type != PCAN || m_pcanBusy || !m_pcan->isInitialized())
+        return;
+    // Limit both frame count and processing time per tick so that the
+    // event loop stays responsive and UI clicks (e.g. Close) are handled promptly.
+    const int maxFrames = 64;
+    const qint64 maxElapsedMs = 4;
+    QElapsedTimer elapsed;
+    elapsed.start();
+    int count = 0;
+    bool gotFrame = false;
+    QByteArray newBytes;
+    while(count < maxFrames && elapsed.elapsed() < maxElapsedMs)
+    {
+        CanFrame frame;
+        quint32 status = 0;
+        if(!m_pcan->readFrame(&frame, &status))
+        {
+            if(status != 0x00020 && !(status & 0x00020)) // PCAN_ERROR_QRCVEMPTY
+                qDebug() << "PCAN read status:" << status << PcanBackend::errorText(status);
+            break;
+        }
+        gotFrame = true;
+        newBytes += frame.data;
+        emit canFrameReceived(frame);
+        ++count;
+    }
+    if(gotFrame)
+    {
+        m_buf += newBytes;
+        emit readyRead();
+    }
+}
+#endif
 
 void Connection::onErrorOccurred()
 {
@@ -814,8 +1012,54 @@ qint64 Connection::write(const char *data, qint64 len)
     {
         return m_UDPSocket->writeDatagram(data, len, QHostAddress(m_currNetArgument.remoteName), m_currNetArgument.remotePort);
     }
+#ifdef Q_OS_WIN
+    else if(m_type == PCAN)
+    {
+        if(m_pcanBusy || !m_pcan->isInitialized())
+            return 0;
+        int maxChunk = m_currPCANArgument.fd ? 64 : 8;
+        qint64 sent = 0;
+        while(sent < len)
+        {
+            CanFrame frame;
+            frame.id = m_currPCANArgument.txId;
+            frame.extended = m_currPCANArgument.txExtended;
+            frame.fd = m_currPCANArgument.fd;
+            int chunk = static_cast<int>(qMin<qint64>(maxChunk, len - sent));
+            frame.data = QByteArray(data + sent, chunk);
+            QString err;
+            if(!m_pcan->writeFrame(frame, &err))
+            {
+                qDebug() << "PCAN write error:" << err;
+                break;
+            }
+            frame.timestamp = QDateTime::currentMSecsSinceEpoch();
+            emit canFrameSent(frame);
+            sent += chunk;
+        }
+        return sent;
+    }
+#endif
     return 0;
 }
+
+#ifdef Q_OS_WIN
+qint64 Connection::writeCanFrame(const CanFrame &frame)
+{
+    if(m_type != PCAN || m_pcanBusy || !m_pcan->isInitialized())
+        return 0;
+    QString err;
+    if(!m_pcan->writeFrame(frame, &err))
+    {
+        qDebug() << "PCAN write error:" << err;
+        return 0;
+    }
+    CanFrame sentFrame = frame;
+    sentFrame.timestamp = QDateTime::currentMSecsSinceEpoch();
+    emit canFrameSent(sentFrame);
+    return frame.data.isEmpty() ? 1 : frame.data.size();
+}
+#endif
 
 qint64 Connection::write(const QByteArray & data)
 {
@@ -856,6 +1100,13 @@ void Connection::afterConnected()
         m_lastNetArgument = m_currNetArgument;
         m_lastNetArgumentValid = true;
     }
+#ifdef Q_OS_WIN
+    else if(m_type == PCAN)
+    {
+        m_lastPCANArgument = m_currPCANArgument;
+        m_lastPCANArgumentValid = true;
+    }
+#endif
     if(m_pollTimerEnabled)
         m_pollTimer->start();
     setCollectingErrorStringList(false);
@@ -1403,7 +1654,10 @@ const QMap<Connection::Type, QLatin1String> Connection::m_typeNameMap
     {Connection::BLE_Peripheral, QLatin1String(QT_TR_NOOP("BLE Peripheral"))},
     {Connection::TCP_Client, QLatin1String(QT_TR_NOOP("TCP Client"))},
     {Connection::TCP_Server, QLatin1String(QT_TR_NOOP("TCP Server"))},
-    {Connection::UDP, QLatin1String(QT_TR_NOOP("UDP"))}
+    {Connection::UDP, QLatin1String(QT_TR_NOOP("UDP"))},
+#ifdef Q_OS_WIN
+    {Connection::PCAN, QLatin1String(QT_TR_NOOP("PCAN (CAN)"))}
+#endif
 };
 
 bool Connection::NetworkArgument::operator==(const NetworkArgument &other) const

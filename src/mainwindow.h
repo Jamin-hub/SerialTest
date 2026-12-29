@@ -1,4 +1,4 @@
-﻿#ifndef MAINWINDOW_H
+#ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
 #include <QMainWindow>
@@ -15,20 +15,20 @@
 #include <QBluetoothUuid>
 #include <QBluetoothSocket>
 #include <QDockWidget>
-#ifdef Q_OS_ANDROID
-#include <QtAndroid>
-#endif
 
 #include "mysettings.h"
 #include "plottab.h"
 #include "ctrltab.h"
 #include "datatab.h"
 #include "devicetab.h"
-#include "filetab.h"
 #include "settingstab.h"
 #include "serialpinout.h"
 #include "connection.h"
 #include "metadata.h"
+#include "protocol.h"
+
+class ProtocolEngine;
+class ProtocolTab;
 
 QT_BEGIN_NAMESPACE
 namespace Ui
@@ -57,9 +57,13 @@ public slots:
     void setFullScreen(bool isFullScreen);
     void onOpacityChanged(qreal value);
     void onThemeChanged(const QString& themeName);
+    void onAccentChanged(const QColor& color);
     void onDockTopLevelChanged(bool topLevel); // for opacity
     void onMergeTimestampChanged(bool enabled);
     void onTimestampIntervalChanged(int interval);
+    void onCanFrameReceived(const CanFrame& frame);
+    void onFrameDecoded(const DecodedFrame& frame);
+    void sendProtocolFrame(const QString& rule, const QVariantMap& values);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -71,9 +75,7 @@ private slots:
     void onStateButtonClicked();
     void updateRxUI();
 
-#ifndef Q_OS_ANDROID
     void onTopBoxClicked();
-#endif
 
     void onIODeviceConnected();
     void onIODeviceDisconnected();
@@ -99,6 +101,7 @@ private:
 
     bool m_TxDataRecording = true;
     QByteArray rawReceivedData;
+    QByteArray protocolRxData;
     QVector<Metadata> RxMetadata;
     qint64 m_RxCount = 0;
     QByteArray rawSendedData;
@@ -116,18 +119,21 @@ private:
     CtrlTab* ctrlTab;
     DataTab* dataTab;
     DeviceTab* deviceTab;
-    FileTab* fileTab;
     SettingsTab* settingsTab;
+    ProtocolTab* protocolTab;
+    ProtocolEngine* protocolEngine;
     QList<QDockWidget*> dockList;
 
     QString m_appDefaultQss;
+    QString m_currentTheme = QStringLiteral("miuix_light");
+    QString m_lastQss;
+    QString m_pendingQss;
+    bool m_styleApplyScheduled = false;
+    bool m_shadowApplied = false;
+    bool m_shadowDark = false;
 
-#ifndef Q_OS_ANDROID
     QCheckBox* onTopBox;
 
-#else
-    qint64 m_keyBackTick = 0;
-#endif
 
     void dockInit();
     void initTabs();

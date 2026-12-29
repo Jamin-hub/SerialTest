@@ -1,28 +1,51 @@
-# SerialTest
-[![downloads](https://img.shields.io/github/downloads/wh201906/SerialTest/total?label=GitHub%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/wh201906/SerialTest/releases)  [![downloads](https://img.shields.io/sourceforge/dt/serialtest.svg?label=SourceForge%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://sourceforge.net/projects/serialtest/)  [![installs](https://img.shields.io/flathub/downloads/io.github.wh201906.serialtest?label=Flathub%E5%AE%89%E8%A3%85%E9%87%8F)](https://flathub.org/apps/io.github.wh201906.serialtest)  [![translation](https://hosted.weblate.org/widgets/serialtest/-/svg-badge.svg)](https://hosted.weblate.org/engage/serialtest/)  
-[![Windows CI(MinGW-w64)](https://github.com/wh201906/SerialTest/actions/workflows/build-windows-mingw.yml/badge.svg)](https://github.com/wh201906/SerialTest/actions/workflows/build-windows-mingw.yml)  [![Windows CI(MSVC)](https://github.com/wh201906/SerialTest/actions/workflows/build-windows-msvc.yml/badge.svg)](https://github.com/wh201906/SerialTest/actions/workflows/build-windows-msvc.yml)  [![macOS CI](https://github.com/wh201906/SerialTest/actions/workflows/build-macos.yml/badge.svg)](https://github.com/wh201906/SerialTest/actions/workflows/build-macos.yml)  
-可在Windows/Linux/macOS/Android上运行，功能丰富的调试工具。  
-支持数据收发/实时绘图/快捷方式/文件收发功能。  
-支持串口/蓝牙SPP客户端/蓝牙SPP服务器/蓝牙BLE客户端/TCP客户端/TCP服务器/UDP调试。  
+# SerialTest（Jamin-hub 分支）
+
+[![Windows CI(MinGW-w64)](https://github.com/Jamin-hub/SerialTest/actions/workflows/build-windows-mingw.yml/badge.svg)](https://github.com/Jamin-hub/SerialTest/actions/workflows/build-windows-mingw.yml)  [![Windows CI(MSVC)](https://github.com/Jamin-hub/SerialTest/actions/workflows/build-windows-msvc.yml/badge.svg)](https://github.com/Jamin-hub/SerialTest/actions/workflows/build-windows-msvc.yml)  
+仅支持 Windows 的多功能调试工具：串口、蓝牙 SPP/BLE、TCP/UDP、PEAK PCAN（CAN / CAN FD）。  
+项目地址：https://github.com/Jamin-hub/SerialTest  
+当前版本：0.3.5.1  
 
 [English](../../README.md)  
 
-[<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on-zh-cn.png"
-     alt="Get it on F-Droid"
-     height="80">](https://f-droid.org/zh_Hans/packages/priv.wh201906.serialtest/)  
-[<img src="https://flathub.org/assets/badges/flathub-badge-en.png"
-     alt="Download on Flathub"
-     height="60">](https://flathub.org/apps/io.github.wh201906.serialtest)  
+## 本仓库修改内容
++ 仅保留 Windows 平台，移除 Android、macOS、Linux 相关代码与打包配置。
++ 全新 Miuix 风格界面：半透明磨砂卡片、胶囊按钮/Tab、圆角下拉弹窗，完整支持浅色与深色主题。
++ 主题色自定义：可自由选色，也可从当前桌面壁纸自动提取主色。
++ 完整支持 PEAK PCAN-Basic（经典 CAN 与 CAN FD），提供 PCAN-View 风格的位时序配置界面。
++ 帧协议解析引擎（二进制帧 / CAN / 文本行 / Modbus），可与控制块联动。
++ 收发数据合并显示：发送数据使用主题色与 `→` 箭头，接收数据使用默认颜色与 `←` 箭头。
++ 界面语言统一为简体中文 / English，Qt 标准对话框同步中文化。
++ 打开 PCAN 设备后自动切换到数据页，提供 PCAN-View 风格的 CAN 收发帧表格。
++ 协议解析结果实时联动绘图，新增 JustFloat（VOFA+）流式解析、协议字段编辑器（含数据类型选项）与新建模板。
++ 绘图数据来源支持多选协议字段并自动同步曲线名称；协议页打开时自动重新解析已收到的数据。
++ 协议页实时显示解析状态（已接收字节/已解析帧数）、新增“重新解析”按钮，并在无规则匹配时给出提示与数据预览。
++ 默认协议新增 CSV 文本行解析（`CsvLine`）：串口发送 `11.1,12.0,13.0\n` 会解析为 `ch0`、`ch1`、`ch2`，更多列依次为 `ch3`、`ch4`……。
++ 字段设置的可选参数改为下拉框/数值框并校验字段名，名称、单位、键名直接输入；协议页新增“试解析”，可输入一帧文本或 HEX 数据验证解析。
++ 字段设置新增固定帧段（帧头、帧尾、长度字段、校验位），支持 13 种常用校验算法与“从字节/到字节”的计算范围、校验位置与字节序；二进制帧字段偏移从整帧第 0 字节算起。
++ 主题色恢复为原来的 Miuix 蓝色，并按 Material 色彩逻辑派生角色色（按对比度选 on 色、色调容器、状态层、表面着色）。
++ 移除绘图页“高级”开关及分隔符/样式行；下拉框从当前位置直接展开。
++ CAN 发送表格支持右键添加数据帧。
++ Material 3 Expressive 配色：从壁纸提取 5 种协调色并生成主色/辅助色/强调色/中性色色调角色，Tab、表头、分组标题、滑块/进度条渐变、表面渐变与绘图曲线使用整套配色；设置页显示 5 色预览。
++ 解析结果可按「规则」筛选（全部规则或指定协议）；字段值直接在表格单元格内输入。
++ 流畅性优化：主题/配色重建缓存并延迟执行、HEX 与时间戳切换批量重建日志、PCAN 开关设备改为后台执行；关闭「实时」后数据先缓冲，点「更新」再显示，不会停止接收。
++ CAN 发送帧支持双击编辑 CAN-ID / 数据 / 注释，以及右键编辑数据帧、发送此帧、删除数据帧。
++ 16 进制和时间戳开关只对之后收到的数据生效；日志中时间戳、箭头、数据分别着色（数据默认色，收发箭头分别用主色/强调色，时间戳用低饱和方向色）。
++ 控制块绑定协议字段支持多选（勾选多个字段），接收任一匹配字段更新控件，发送时同时写入所有所选字段；多选弹窗采用与普通下拉一致的圆角卡片与胶囊高亮样式。
++ CAN 发送帧「周期」「触发」可编辑：填毫秒周期即自动周期发送，触发可切换手动/周期（0 ms 为手动）；状态栏不再显示 PCAN 通道、发送 ID、经典 CAN 等说明。
++ 修复触发列下拉编辑框与单元格文字重叠的问题；右下角状态栏显示当前 PCAN 模式与波特率（如“经典 CAN · 500 kbit/s”、“CAN FD · 500 kbit/s / 2 Mbit/s”），不再显示通道/Tx ID。
++ CAN Trace 界面：数据页新增“收发帧 / Trace”标签页，Trace 按时间顺序显示全部收发 CAN 帧（时间、→ 发送 / ← 接收、CAN-ID、类型、长度、数据）；标签页右上角新增「清除 CAN 日志」按钮，可清空接收日志与 Trace 历史，同时保留已配置的发送帧。
++ CAN 协议解析：默认配置新增 `CanTelemetry` CAN 规则（ID 0x123，4 个 uint16 小端字段）；字段设置新增“CAN 匹配”区（CAN ID / 掩码 / 帧类型）；协议页会统计收到的 CAN 帧，未匹配时提示并显示最近一帧原始数据，规则变更时会重放已缓存的 CAN 帧。
++ 已加载的协议配置会跨重启保留，协议页规则下拉（解析结果筛选与编码/发送）直接显示当前加载的协议，不再回退到示例配置。
++ 移除文件收发功能（文件页签、异步 CRC 与文件收发相关代码）。
++ 默认字体：界面使用微软雅黑，日志/数据区使用 Consolas（可在设置页修改）；加高胶囊 Tab 避免任意字号下文字被裁切；所有下拉弹窗（包括可编辑的编码选择框）统一为圆角卡片样式、完整显示列表项并自动适配屏幕边缘。
++ 更换新 Logo，项目链接统一为 https://github.com/Jamin-hub/SerialTest。
 
 ## 特点
 
 <details>
-<summary>跨平台</summary>
+<summary>Windows 平台</summary>
 
-+ 支持Windows 7及更高版本
-+ 支持[大多数Linux发行版](https://flathub.org/zh-Hans/setup)
-+ 支持macOS 10.13 (High Sierra)及更高版本
-+ 支持Android 5.0 (Lollipop)及更高版本
++ 仅支持 Windows 7 及更高版本（本项目仅保留 Windows 平台）
 
 </details>
 
@@ -34,8 +57,6 @@
 + 可以控制DTR, RTS信号，显示CTS, DSR, DCD, RI(RNG)信号
 + 保存上一次连接的参数
 + 按照端口名或设备ID保存连接时参数，快速重设连接参数
-+ (Android端只支持形如`/dev/ttyXXX`的硬件串口)
-+ (若需在Android端使用USB串口设备，可参考[该解决方案](https://github.com/wh201906/SerialTest/discussions/11#discussioncomment-5892063))
 
 </details>
 
@@ -137,16 +158,6 @@
 </details>
 
 <details>
-<summary>文件收发面板</summary>
-
-+ 支持快速计算CRC32校验值
-+ 发送：可配置自动暂停，每发送一定数量字节后暂停一段时间，便于接收方处理
-+ 接收：可配置自动停止，在接收到指定数量字节后自动停止接收
-+ CRC32计算和文件读写流程在独立的线程中运行，提高速度
-
-</details>
-
-<details>
 <summary>人性化界面</summary>
 
 + 可在单个窗口上显示多个面板
@@ -172,27 +183,13 @@
 
 </details>
 
-<details>
-<summary>适配Android</summary>
+## 界面预览
 
-+ 小屏适配：可设置强制横屏
-+ 小屏适配：数据收发面板可仅显示已发送/已接收数据
-+ 小屏适配：支持全屏模式
-+ 绘图界面支持缩放/拖动手势
-+ 支持分享文本或文件到SerialTest并发送
-
-</details>
-
-## 预览
-| 数据面板 | 绘图+数据(动图) | 控制面板(动图) | 串口，暗色主题 |  
-| --- | --- | --- | --- |  
-| ![win_data](../previews/win_data_zh_CN.png) | ![mixed_plotter](../previews/mixed_plotter_zh_CN.gif) | ![ctrl](../previews/ctrl_zh_CN.gif) | ![dark_serial](../previews/dark_serial_zh_CN.png) |  
-
-| 蓝牙，Windows | 串口，Android | TCP客户端，Linux | TCP服务器 |  
-| --- | --- | --- | --- |  
-| ![win_bluetooth](../previews/win_bluetooth_zh_CN.png) | ![android_serial](../previews/android_serial_zh_CN.png) | ![linux_tcp_client](../previews/linux_tcp_client_zh_CN.png) | ![tcp_server](../previews/tcp_server_zh_CN.png) |  
-
-[更多预览](../previews/previews_zh_CN.md)  
+| 串口数据日志 | CAN Trace 视图 |
+| --- | --- |
+| ![串口数据](../previews/serialtest_zh_data.png) | ![CAN Trace](../previews/serialtest_zh_can_trace.png) |
+| **协议解析** | **Miuix 主题、字体与配色** |
+| ![协议解析](../previews/serialtest_zh_protocol.png) | ![设置](../previews/serialtest_zh_settings.png) |
 
 ## 教程[未完工]
 [1.连接设备](../tutorials/connect/connect_zh_CN.md)  
@@ -200,88 +197,26 @@
 [3.绘图](../tutorials/plot/plot_zh_CN.md)  
 
 ## 示例程序
-[demo/](https://github.com/wh201906/SerialTest/tree/master/demo)文件夹下提供了多种MCU的例程，可根据这些例程编写MCU上的程序与SerialTest交互  
+[demo/](https://github.com/Jamin-hub/SerialTest/tree/master/demo)文件夹下提供了多种MCU的例程，可根据这些例程编写MCU上的程序与SerialTest交互  
 [Demo文档](../../demo/README.md)  
 
-## 在Windows，Android和macOS平台下直接使用
-[release](https://github.com/wh201906/SerialTest/releases) 页面当中包含了编译好的Windows, macOS程序和Android安装包，可直接下载。Windows平台下的程序免安装，解压后即可使用。  
+## Windows 下载与编译
+编译好的程序可在 [release](https://github.com/Jamin-hub/SerialTest/releases) 页面下载。Windows 平台程序免安装，解压后即可使用。
 
-SourceForge平台上也可下载  
-[![Download SerialTest](https://a.fsdn.com/con/app/sf-download-button)](https://sourceforge.net/projects/serialtest/files/latest/download)  
-
-Android版本还可以在[F-Droid](https://f-droid.org/packages/priv.wh201906.serialtest/)应用商店当中下载。  
-[<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on-zh-cn.png"
-     alt="Get it on F-Droid"
-     height="80">](https://f-droid.org/zh_Hans/packages/priv.wh201906.serialtest/)  
-
-## 在Linux系统下编译
-
-<details>
-<summary>步骤</summary>
-
-### 1. 安装依赖
+编译依赖：Qt 5.15.x（Widgets、SerialPort、Bluetooth、Network、PrintSupport、Svg）以及 MinGW-w64 或 MSVC。
 ```bash
-# sudo add-apt-repository universe
-sudo apt-get update
-# sudo apt-get install git build-essential
-sudo apt-get install qtbase5-dev qt5-qmake libqt5serialport5-dev qtconnectivity5-dev  
-```
-### 2. 获取项目源码
-```bash
-cd ~
-git clone https://github.com/wh201906/SerialTest.git --depth=1
+git clone https://github.com/Jamin-hub/SerialTest.git --depth=1
 cd SerialTest
-mkdir build && cd build
+mkdir build-win && cd build-win
+qmake ../src/SerialTest.pro
+mingw32-make -j6
 ```
-
-### 3. 选择如何使用QCustomPlot
-#### 使用QCustomPlot源代码（推荐）  
-你需要[下载](https://www.qcustomplot.com/release/2.1.1/QCustomPlot-source.tar.gz)QCustomPlot的压缩包，将当中的qcustomplot.cpp和qcustomplot.h解压到src/目录下，然后继续编译。
-```bash
-wget https://www.qcustomplot.com/release/2.1.1/QCustomPlot-source.tar.gz
-tar -xzf QCustomPlot-source.tar.gz
-cp qcustomplot-source/qcustomplot.* ../src
-```
-
-#### 使用QCustomPlot库  
-如果src/目录中没有qcustomplot.cpp，项目在编译时会尝试在生成文件夹和库文件的默认文件夹当中寻找QCustomPlot的库文件(xxx.so/xxx.dll)。
-### 4. 编译并运行
-```bash
-export QT_SELECT=qt5
-qmake ../src
-make -j4 && make clean
-./SerialTest 
-```
-
-</details>
-
-## 通过 Linux 软件仓库安装
-
-### Flathub
-```bash
-flatpak install flathub io.github.wh201906.serialtest
-# 运行此应用
-flatpak run io.github.wh201906.serialtest
-```
-
-### Arch Linux
-```bash
-# 安装发行版
-yay -S serialtest
-
-# 安装开发版
-yay -S serialtest-git
-```
-
-## 翻译
-此项目使用Weblate来管理翻译。  
-如果你想提交翻译，请访问此项目的[Weblate页面](https://hosted.weblate.org/engage/serialtest/)，或者向`weblate`分支提交PR。  
-[![翻译状态](https://hosted.weblate.org/widgets/serialtest/-/multi-auto.svg)](https://hosted.weblate.org/engage/serialtest/)  
+PCAN 功能在运行时会加载已安装的 PEAK PCAN-Basic 驱动中的 `PCANBasic.dll`。
 
 ## 更新日志
 [更新日志](../CHANGELOG/CHANGELOG_zh_CN.md)
 
 ## 许可证
-`src/qcustomplot.h` 和位于 `src/qdarkstyle/` 下的文件使用各自对应项目的许可证。  
-位于 `src/` 下的源代码使用[GPL 3.0](../../LICENSE.GPL)许可证。  
-位于 `demo/` 下的源代码（不包含依赖库），本项目的所有翻译，文档，以及该项目的其它部分均使用[MIT](../../LICENSE.MIT)许可证。
+`src/qcustomplot.h` 与 `src/qcustomplot.cpp` 使用 QCustomPlot 项目对应许可证。  
+位于 `src/` 下的源代码使用 [GPL 3.0](../../LICENSE.GPL) 许可证。  
+位于 `demo/` 下的源代码（不包含依赖库），本项目的所有翻译、文档以及其它部分均使用 [MIT](../../LICENSE.MIT) 许可证。

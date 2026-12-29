@@ -1,6 +1,31 @@
-﻿#include "datatab.h"
+#include "datatab.h"
 #include "util.h"
 #include "ui_datatab.h"
+#include "miuixstyle.h"
+
+#include <QApplication>
+#include <QTextBlock>
+#include <QTextCursor>
+#include <QTextDocument>
+#include <QTextCharFormat>
+#include <QTextBlockFormat>
+#include <QTextFragment>
+#include <QTextOption>
+#include <QVBoxLayout>
+#include <QHBoxLayout>
+#include <QMenu>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QLineEdit>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QMessageBox>
+#include <QRegularExpression>
+#include <QScrollBar>
+#include <QTabWidget>
+#include <QHeaderView>
+#include <QPushButton>
 
 #include <QTimer>
 #include <QTextCodec>
@@ -10,6 +35,123 @@
 #include <QSerialPort>
 #include <QDateTime>
 #include <QDebug>
+#include <QStyledItemDelegate>
+#include <QStyleOptionViewItem>
+#include <QScopedValueRollback>
+
+namespace
+{
+// Compact in-cell editor so CAN frame cells edit directly in place instead of
+// showing a large rounded floating input over neighbouring cells.
+class CanCellDelegate : public QStyledItemDelegate
+{
+public:
+    explicit CanCellDelegate(QObject *parent = nullptr) : QStyledItemDelegate(parent) {}
+    QWidget *createEditor(QWidget *parent, const QStyleOptionViewItem &, const QModelIndex &) const override
+    {
+        QLineEdit *edit = new QLineEdit(parent);
+        edit->setFrame(false);
+        // Opaque cell-colored background: without it the item text painted by
+        // the view stays visible underneath and overlaps the editor text.
+        const bool dark = qApp->property("miuixDark").toBool();
+        const QColor base = dark ? QColor("#26262D") : QColor("#FFFFFF");
+        const QColor text = dark ? QColor("#F2F3F7") : QColor("#141820");
+        QColor accent = qApp->property("miuixAccent").value<QColor>();
+        if(!accent.isValid())
+            accent = QColor("#3482FF");
+        edit->setStyleSheet(QString("QLineEdit, QLineEdit:hover, QLineEdit:focus {"
+            " background-color: %1; color: %2; border: 1px solid %3; border-radius: 5px;"
+            " padding: 0 4px; margin: 0; min-height: 0; }")
+            .arg(base.name(QColor::HexRgb), text.name(QColor::HexRgb), accent.name(QColor::HexRgb)));
+        return edit;
+    }
+    void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option, const QModelIndex &) const override
+    {
+        editor->setGeometry(option.rect);
+    }
+};
+
+// Trigger-mode editor (Manual / Cyclic) for the CAN transmit table.
+class CanTriggerDelegate : public QStyledItemDelegate
+{
+public:
+    explicit CanTriggerDelegate(QObject *parent = nullptr) : QStyledItemDelegate(parent) {}
+    QWidget *createEditor(QWidget *parent, const QStyleOptionViewItem &, const QModelIndex &) const override
+    {
+        QComboBox *cb = new QComboBox(parent);
+        // Fully opaque in-cell styling so the underlying cell text does not
+        // bleed through and overlap the combo text.
+        const bool dark = qApp->property("miuixDark").toBool();
+        const QColor base = dark ? QColor("#26262D") : QColor("#FFFFFF");
+        const QColor text = dark ? QColor("#F2F3F7") : QColor("#141820");
+        QColor accent = qApp->property("miuixAccent").value<QColor>();
+        if(!accent.isValid())
+            accent = QColor("#3482FF");
+        cb->setStyleSheet(QString(
+            "QComboBox, QComboBox:hover, QComboBox:focus {"
+            " background-color: %1; color: %2; border: 1px solid %3; border-radius: 5px;"
+            " padding: 0 18px 0 6px; margin: 0; min-height: 0; }"
+            "QComboBox::drop-down { width: 16px; border: none; background: transparent; }"
+            "QComboBox QLineEdit { background: transparent; border: none; padding: 0; min-height: 0; }")
+            .arg(base.name(QColor::HexRgb), text.name(QColor::HexRgb), accent.name(QColor::HexRgb)));
+        cb->addItem(QObject::tr("Manual"), false);
+        cb->addItem(QObject::tr("Cyclic"), true);
+        return cb;
+    }
+    void setEditorData(QWidget *editor, const QModelIndex &index) const override
+    {
+        QComboBox *cb = qobject_cast<QComboBox *>(editor);
+        if(!cb)
+            return;
+        const bool cyclic = index.data(Qt::UserRole).toBool();
+        cb->setCurrentIndex(cyclic ? 1 : 0);
+    }
+    void setModelData(QWidget *editor, QAbstractItemModel *model, const QModelIndex &index) const override
+    {
+        QComboBox *cb = qobject_cast<QComboBox *>(editor);
+        if(!cb)
+            return;
+        // DataTab::onCanTxItemChanged applies the period/trigger rules.
+        model->setData(index, cb->currentText(), Qt::EditRole);
+    }
+    void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &option, const QModelIndex &) const override
+    {
+        editor->setGeometry(option.rect);
+    }
+};
+
+quint64 canRowKey(const CanFrame &frame)
+{
+    return (static_cast<quint64>(frame.id) << 2) | (frame.extended ? 1 : 0) | (frame.fd ? 2 : 0);
+}
+
+QString canIdText(const CanFrame &frame)
+{
+    return QString("%1h").arg(frame.id, frame.extended ? 8 : 3, 16, QLatin1Char('0')).toUpper();
+}
+
+QString canTypeText(const CanFrame &frame)
+{
+    QString type = frame.fd ? QObject::tr("CAN FD") : QObject::tr("CAN");
+    if(frame.extended)
+        type += " " + QObject::tr("Ext");
+    if(frame.rtr)
+        type += " RTR";
+    return type;
+}
+
+bool parseHexBytes(const QString &text, QByteArray *out)
+{
+    QString hex = text;
+    hex.remove(QRegularExpression("\\s+"));
+    hex.remove("0x", Qt::CaseInsensitive);
+    if(hex.size() % 2 != 0 || !QRegularExpression("^[0-9A-Fa-f]*$").match(hex).hasMatch())
+        return false;
+    if(out)
+        *out = QByteArray::fromHex(hex.toLatin1());
+    return true;
+}
+} // namespace
 
 DataTab::DataTab(QByteArray* RxBuf, QVector<Metadata>* RxMetadataBuf, QByteArray* TxBuf, QWidget *parent) :
     QWidget(parent),
@@ -19,22 +161,120 @@ DataTab::DataTab(QByteArray* RxBuf, QVector<Metadata>* RxMetadataBuf, QByteArray
     rawSendedData(TxBuf)
 {
     ui->setupUi(this);
-#ifdef Q_OS_ANDROID
-    m_currInstance = this;
-
-    // register native method
-    JNINativeMethod methods[] {{"shareText", "(Ljava/lang/String;)V", reinterpret_cast<void *>(onSharedTextReceived)}};
-    QAndroidJniEnvironment env;
-    jclass javaClass = env->FindClass("priv/wh201906/serialtest/MainActivity");
-    env->RegisterNatives(javaClass,
-                         methods,
-                         sizeof(methods) / sizeof(methods[0]));
-    env->DeleteLocalRef(javaClass);
-
-#endif
     repeatTimer = new QTimer();
-    RxSlider = ui->receivedEdit->verticalScrollBar();
-    ui->dataTabSplitter->handle(1)->installEventFilter(this); // the id of the 1st visible handle is 1 rather than 0
+    RxSlider = ui->logEdit->verticalScrollBar();
+    ui->logEdit->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    ui->logEdit->document()->setMaximumBlockCount(6000); // bound UI document size
+    connect(ui->logEdit, &QTextEdit::selectionChanged, this, &DataTab::onLogSelectionChanged);
+
+    ui->dataDisplayCard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    ui->dataStack->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    if(QVBoxLayout *rootLayout = qobject_cast<QVBoxLayout *>(layout()))
+        rootLayout->setStretchFactor(ui->dataDisplayCard, 1);
+
+    // Keep the four option cards compact and visually consistent.
+    const QList<QGroupBox *> optionBoxes = {ui->data_suffixBox, ui->data_repeatBox, ui->data_flowControlBox, ui->data_encodingBox};
+    for(QGroupBox *box : optionBoxes)
+    {
+        box->setFixedHeight(70);
+        box->setMinimumWidth(0);
+        box->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        ui->horizontalLayout_7->setStretchFactor(box, 1);
+        if(QHBoxLayout *inner = qobject_cast<QHBoxLayout *>(box->layout()))
+        {
+            inner->setContentsMargins(10, 4, 10, 4);
+            for(int i = 0; i < inner->count(); ++i)
+            {
+                if(QWidget *w = inner->itemAt(i)->widget())
+                    inner->setAlignment(w, Qt::AlignVCenter);
+            }
+        }
+    }
+    ui->horizontalLayout_7->setSpacing(8);
+
+    // CAN frame tables (PCAN-View style), adaptive columns with the Data column taking the remaining width
+    for(QTableWidget *table : {ui->canRxTable, ui->canTxTable})
+    {
+        table->horizontalHeader()->setMinimumHeight(32);
+        table->verticalHeader()->setVisible(false);
+        table->verticalHeader()->setDefaultSectionSize(28);
+        table->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        table->setSelectionBehavior(QAbstractItemView::SelectRows);
+        table->setSelectionMode(QAbstractItemView::SingleSelection);
+    }
+    for(int c : {0, 1, 2, 4, 5})
+        ui->canRxTable->horizontalHeader()->setSectionResizeMode(c, QHeaderView::ResizeToContents);
+    ui->canRxTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+    for(int c : {0, 1, 2, 4, 5, 6})
+        ui->canTxTable->horizontalHeader()->setSectionResizeMode(c, QHeaderView::ResizeToContents);
+    ui->canTxTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+    ui->canTxTable->horizontalHeader()->setSectionResizeMode(7, QHeaderView::Stretch);
+    // Give Period and Trigger enough room to read and edit comfortably.
+    ui->canTxTable->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Fixed);
+    ui->canTxTable->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Fixed);
+    ui->canTxTable->setColumnWidth(4, 84);
+    ui->canTxTable->setColumnWidth(6, 84);
+    ui->canTxTable->setEditTriggers(QAbstractItemView::DoubleClicked
+                                   | QAbstractItemView::EditKeyPressed
+                                   | QAbstractItemView::AnyKeyPressed);
+    ui->canTxTable->setItemDelegate(new CanCellDelegate(ui->canTxTable));
+    ui->canTxTable->setItemDelegateForColumn(6, new CanTriggerDelegate(ui->canTxTable));
+    connect(ui->canTxTable, &QTableWidget::itemChanged, this, &DataTab::onCanTxItemChanged);
+    m_canTxTimer = new QTimer(this);
+    m_canTxTimer->setInterval(5);
+    connect(m_canTxTimer, &QTimer::timeout, this, &DataTab::onCanTxTimer);
+    ui->canTxTable->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(ui->canTxTable, &QTableWidget::customContextMenuRequested, this, &DataTab::onCanTxContextMenu);
+
+    // PCAN-View style tabs: the classic Receive / Transmit tables plus a
+    // chronological Trace of every frame (both directions interleaved).
+    if(ui->canViewPage && ui->canViewPage->layout())
+    {
+        QVBoxLayout *canLayout = qobject_cast<QVBoxLayout *>(ui->canViewPage->layout());
+        if(canLayout)
+        {
+            canLayout->removeWidget(ui->canSplitter);
+            m_canModeTabs = new QTabWidget(ui->canViewPage);
+            m_canModeTabs->setObjectName("canModeTabs");
+            m_canModeTabs->setDocumentMode(true);
+            QWidget *rxTxPage = new QWidget(m_canModeTabs);
+            QVBoxLayout *rxTxLayout = new QVBoxLayout(rxTxPage);
+            rxTxLayout->setContentsMargins(0, 6, 0, 0);
+            rxTxLayout->setSpacing(0);
+            rxTxLayout->addWidget(ui->canSplitter);
+            m_canModeTabs->addTab(rxTxPage, tr("Receive / Transmit"));
+
+            QWidget *tracePage = new QWidget(m_canModeTabs);
+            QVBoxLayout *traceLayout = new QVBoxLayout(tracePage);
+            traceLayout->setContentsMargins(0, 6, 0, 0);
+            traceLayout->setSpacing(0);
+            m_canTraceTable = new QTableWidget(tracePage);
+            m_canTraceTable->setObjectName("canTraceTable");
+            m_canTraceTable->setColumnCount(6);
+            m_canTraceTable->setHorizontalHeaderLabels({tr("Time"), tr("Direction"), tr("CAN-ID"), tr("Type"), tr("Length"), tr("Data")});
+            m_canTraceTable->horizontalHeader()->setMinimumHeight(32);
+            m_canTraceTable->verticalHeader()->setVisible(false);
+            m_canTraceTable->verticalHeader()->setDefaultSectionSize(28);
+            m_canTraceTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+            m_canTraceTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+            m_canTraceTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+            m_canTraceTable->setSelectionMode(QAbstractItemView::SingleSelection);
+            m_canTraceTable->setAlternatingRowColors(false);
+            for(int c : {0, 1, 2, 3, 4})
+                m_canTraceTable->horizontalHeader()->setSectionResizeMode(c, QHeaderView::ResizeToContents);
+            m_canTraceTable->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Stretch);
+            traceLayout->addWidget(m_canTraceTable);
+            m_canModeTabs->addTab(tracePage, tr("Trace"));
+            QPushButton *clearCanLogButton = new QPushButton(tr("Clear CAN Log"), m_canModeTabs);
+            clearCanLogButton->setObjectName("canClearLogButton");
+            clearCanLogButton->setCursor(Qt::PointingHandCursor);
+            connect(clearCanLogButton, &QPushButton::clicked, this, &DataTab::clearCanLog);
+            m_canModeTabs->setCornerWidget(clearCanLogButton, Qt::TopRightCorner);
+            canLayout->addWidget(m_canModeTabs);
+        }
+    }
+    ui->dataStack->setCurrentIndex(0);
 
     connect(ui->sendEdit, &QLineEdit::returnPressed, this, &DataTab::on_sendButton_clicked);
     connect(repeatTimer, &QTimer::timeout, this, &DataTab::on_sendButton_clicked);
@@ -47,7 +287,16 @@ DataTab::~DataTab()
 
 void DataTab::onConnTypeChanged(Connection::Type type)
 {
+    const bool isCan = (type == Connection::PCAN);
     ui->data_flowControlBox->setVisible(type == Connection::SerialPort);
+    if(ui->dataStack)
+        ui->dataStack->setCurrentIndex(isCan ? 1 : 0);
+    if(ui->dataToolbarWidget)
+        ui->dataToolbarWidget->setVisible(!isCan);
+    if(ui->sendInputWidget)
+        ui->sendInputWidget->setVisible(!isCan);
+    if(ui->dataOptionsWidget)
+        ui->dataOptionsWidget->setVisible(!isCan);
 }
 
 void DataTab::initSettings()
@@ -59,10 +308,9 @@ void DataTab::initSettings()
     connect(ui->receivedLatestBox, &QCheckBox::clicked, this, &DataTab::saveDataPreference);
     connect(ui->receivedTimestampBox, &QCheckBox::clicked, this, &DataTab::saveDataPreference);
     connect(ui->receivedRealtimeBox, &QCheckBox::clicked, this, &DataTab::saveDataPreference);
-    connect(ui->sendedHexBox, &QCheckBox::clicked, this, &DataTab::saveDataPreference);
     connect(ui->sendedEnableBox, &QCheckBox::clicked, this, &DataTab::saveDataPreference);
     connect(ui->data_unescapeBox, &QCheckBox::clicked, this, &DataTab::saveDataPreference);
-    connect(ui->data_suffixBox, &QGroupBox::clicked, this, &DataTab::saveDataPreference);
+    connect(ui->data_suffixCheckBox, &QCheckBox::clicked, this, &DataTab::saveDataPreference);
     connect(ui->data_suffixTypeBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &DataTab::saveDataPreference);
     connect(ui->data_suffixEdit, &QLineEdit::editingFinished, this, &DataTab::saveDataPreference);
     // this might be changed by the program, so use stateChanged() rather than clicked()
@@ -70,49 +318,6 @@ void DataTab::initSettings()
     connect(ui->repeatDelayEdit, &QLineEdit::editingFinished, this, &DataTab::saveDataPreference);
     connect(ui->data_flowDTRBox, &QCheckBox::clicked, this, &DataTab::saveDataPreference);
     connect(ui->data_flowRTSBox, &QCheckBox::clicked, this, &DataTab::saveDataPreference);
-}
-
-bool DataTab::eventFilter(QObject *watched, QEvent *event)
-{
-    if(watched == ui->dataTabSplitter->handle(1))
-    {
-        // double click the handle to reset the size
-        if(event->type() == QEvent::MouseButtonDblClick)
-        {
-            QList<int> newSizes = ui->dataTabSplitter->sizes(); // 2 elements
-            newSizes[1] += newSizes[0];
-            newSizes[0] = newSizes[1] * 0.5;
-            newSizes[1] -= newSizes[0];
-            ui->dataTabSplitter->setSizes(newSizes);
-        }
-        // save layout when mouse button is released
-        else if(event->type() == QEvent::MouseButtonRelease)
-        {
-            QList<int> sizes = ui->dataTabSplitter->sizes(); // 2 elements
-            double ratio = (double)sizes[0] / (sizes[0] + sizes[1]);
-            settings->beginGroup("SerialTest_Data");
-            settings->setValue("SplitRatio", ratio);
-            settings->endGroup();
-        }
-    }
-    return false;
-}
-
-void DataTab::showEvent(QShowEvent *ev)
-{
-    Q_UNUSED(ev)
-    // ui->dataTabSplitter->sizes() will return all 0 if the widgets are invisible
-    // the widgets are visible after this event happens
-    settings->beginGroup("SerialTest_Data");
-    QList<int> newSizes = ui->dataTabSplitter->sizes();
-    double ratio = settings->value("SplitRatio", 0.5).toDouble();
-    settings->endGroup();
-
-    newSizes[1] += newSizes[0];
-    newSizes[0] = newSizes[1] * ratio;
-    newSizes[1] -= newSizes[0];
-
-    ui->dataTabSplitter->setSizes(newSizes);
 }
 
 void DataTab::on_data_encodingSetButton_clicked()
@@ -156,10 +361,10 @@ void DataTab::saveDataPreference()
     settings->setValue("Recv_Latest", ui->receivedLatestBox->isChecked());
     settings->setValue("Recv_Timestamp", ui->receivedTimestampBox->isChecked());
     settings->setValue("Recv_Realtime", ui->receivedRealtimeBox->isChecked());
-    settings->setValue("Send_Hex", ui->sendedHexBox->isChecked());
+    settings->setValue("Send_Hex", ui->receivedHexBox->isChecked());
     settings->setValue("Send_Enabled", ui->sendedEnableBox->isChecked());
     settings->setValue("Send_Unescape", ui->data_unescapeBox->isChecked());
-    settings->setValue("Suffix_Enabled", ui->data_suffixBox->isChecked());
+    settings->setValue("Suffix_Enabled", ui->data_suffixCheckBox->isChecked());
     settings->setValue("Suffix_Type", ui->data_suffixTypeBox->currentIndex());
     settings->setValue("Suffix_Context", ui->data_suffixEdit->text());
     settings->setValue("Repeat_Enabled", ui->data_repeatCheckBox->isChecked());
@@ -184,10 +389,9 @@ void DataTab::loadPreference()
     ui->receivedLatestBox->setChecked(settings->value("Recv_Latest", true).toBool());
     ui->receivedTimestampBox->setChecked(settings->value("Recv_Timestamp", false).toBool());
     ui->receivedRealtimeBox->setChecked(settings->value("Recv_Realtime", true).toBool());
-    ui->sendedHexBox->setChecked(settings->value("Send_Hex", false).toBool());
     ui->sendedEnableBox->setChecked(settings->value("Send_Enabled", true).toBool());
     ui->data_unescapeBox->setChecked(settings->value("Send_Unescape", false).toBool());
-    ui->data_suffixBox->setChecked(settings->value("Suffix_Enabled", false).toBool());
+    ui->data_suffixCheckBox->setChecked(settings->value("Suffix_Enabled", false).toBool());
     ui->data_suffixTypeBox->setCurrentIndex(settings->value("Suffix_Type", 2).toInt());
     ui->data_suffixEdit->setText(settings->value("Suffix_Context", "").toString());
     ui->data_repeatCheckBox->setChecked(settings->value("Repeat_Enabled", false).toBool());
@@ -206,42 +410,30 @@ void DataTab::on_data_suffixTypeBox_currentIndexChanged(int index)
     ui->data_suffixEdit->setPlaceholderText(tr("Suffix") + ((index == 1) ? "(Hex)" : ""));
 }
 
-void DataTab::on_sendedHexBox_stateChanged(int arg1)
-{
-    isSendedDataHex = (arg1 == Qt::Checked);
-    syncSendedEditWithData();
-}
-
 void DataTab::on_receivedHexBox_stateChanged(int arg1)
 {
+    // Only affects data received from now on; existing log entries stay as-is
+    // (rebuilding the whole log on every toggle caused visible freezes).
     isReceivedDataHex = (arg1 == Qt::Checked);
-    syncReceivedEditWithData();
+    isSendedDataHex = isReceivedDataHex;
 }
 
 
 void DataTab::on_receivedTimestampBox_stateChanged(int arg1)
 {
+    // Only affects data received from now on (no full log rebuild).
     RxTimestampEnabled = (arg1 == Qt::Checked);
-    syncReceivedEditWithData();
 }
 
 void DataTab::on_receivedClearButton_clicked()
 {
-    clearRxData();
-    emit clearGraph();
-}
-
-void DataTab::clearRxData()
-{
     lastReceivedByte = '\0'; // anything but '\r'
     emit clearReceivedData();
-    syncReceivedEditWithData();
-}
-
-void DataTab::on_sendedClearButton_clicked()
-{
     emit clearSendedData();
-    syncSendedEditWithData();
+    m_logEntries.clear();
+    rebuildLog();
+    clearCanTables();
+    emit clearGraph();
 }
 
 void DataTab::on_sendEdit_textChanged(const QString &arg1)
@@ -264,71 +456,79 @@ void DataTab::on_data_repeatCheckBox_stateChanged(int arg1)
 
 void DataTab::on_receivedCopyButton_clicked()
 {
-    QString selection = ui->receivedEdit->textCursor().selectedText();
+    QString selection = ui->logEdit->textCursor().selectedText();
     if(selection.isEmpty())
-        QApplication::clipboard()->setText(ui->receivedEdit->toPlainText());
+        QApplication::clipboard()->setText(ui->logEdit->toPlainText());
     else
-        QApplication::clipboard()->setText(selection);
-}
-
-void DataTab::on_sendedCopyButton_clicked()
-{
-    QString selection = ui->sendedEdit->textCursor().selectedText();
-    if(selection.isEmpty())
-        QApplication::clipboard()->setText(ui->sendedEdit->toPlainText());
-    else
-        QApplication::clipboard()->setText(selection);
+        QApplication::clipboard()->setText(selection.replace(QChar(0x2029), '\n'));
 }
 
 void DataTab::on_receivedExportButton_clicked()
 {
     bool flag = true;
     QString fileName, selection;
-    fileName = QFileDialog::getSaveFileName(this, tr("Export received data"), "recv_" + QDateTime::currentDateTime().toString("yyyy-MM-dd_hh-mm-ss") + ".txt");
+    fileName = QFileDialog::getSaveFileName(this, tr("Export data"), "data_" + QDateTime::currentDateTime().toString("yyyy-MM-dd_hh-mm-ss") + ".txt");
     if(fileName.isEmpty())
         return;
     QFile file(fileName);
-    selection = ui->receivedEdit->textCursor().selectedText();
+    selection = ui->logEdit->textCursor().selectedText();
+    flag &= file.open(QFile::WriteOnly | QFile::Text);
     if(selection.isEmpty())
-    {
-        flag &= file.open(QFile::WriteOnly);
-        flag &= file.write(*rawReceivedData) != -1;
-    }
+        flag &= file.write(ui->logEdit->toPlainText().toUtf8()) != -1;
     else
-    {
-        flag &= file.open(QFile::WriteOnly | QFile::Text);
         flag &= file.write(dataCodec->fromUnicode(selection.replace(QChar(0x2029), '\n'))) != -1;
-    }
-    file.close();
-    QMessageBox::information(this, tr("Info"), flag ? tr("Successed!") : tr("Failed!"));
-}
-
-void DataTab::on_sendedExportButton_clicked()
-{
-    bool flag = true;
-    QString fileName, selection;
-    fileName = QFileDialog::getSaveFileName(this, tr("Export sended data"), "send_" + QDateTime::currentDateTime().toString("yyyy-MM-dd_hh-mm-ss") + ".txt");
-    if(fileName.isEmpty())
-        return;
-    QFile file(fileName);
-    selection = ui->sendedEdit->textCursor().selectedText();
-    if(selection.isEmpty())
-    {
-        flag &= file.open(QFile::WriteOnly);
-        flag &= file.write(*rawSendedData) != -1;
-    }
-    else
-    {
-        flag &= file.open(QFile::WriteOnly | QFile::Text);
-        flag &= file.write(dataCodec->fromUnicode(selection.replace(QChar(0x2029), '\n'))) != -1;
-    }
     file.close();
     QMessageBox::information(this, tr("Info"), flag ? tr("Successed!") : tr("Failed!"));
 }
 
 void DataTab::on_receivedUpdateButton_clicked()
 {
-    syncReceivedEditWithData();
+    // "Realtime" off buffers incoming bytes; Update shows everything received so far.
+    flushPendingReceivedData();
+    if(ui->receivedLatestBox->isChecked())
+        RxSlider->setValue(RxSlider->maximum());
+}
+
+void DataTab::on_receivedRealtimeBox_stateChanged(int arg1)
+{
+    if(arg1 == Qt::Checked)
+        flushPendingReceivedData();
+}
+
+void DataTab::queueReceivedData(const QByteArray &data, const QVector<Metadata> &metadata)
+{
+    if(data.isEmpty())
+        return;
+    m_pendingRx += data;
+    m_pendingRxMetadata += metadata;
+    if(m_pendingRx.size() > 4 * 1024 * 1024) // bound buffered data
+    {
+        const int drop = m_pendingRx.size() - 2 * 1024 * 1024;
+        m_pendingRx.remove(0, drop);
+        qint64 toDrop = drop;
+        while(toDrop > 0 && !m_pendingRxMetadata.isEmpty())
+        {
+            toDrop -= m_pendingRxMetadata.first().len;
+            m_pendingRxMetadata.removeFirst();
+        }
+    }
+}
+
+void DataTab::flushPendingReceivedData()
+{
+    if(m_pendingRx.isEmpty())
+        return;
+    const QByteArray data = m_pendingRx;
+    const QVector<Metadata> metadata = m_pendingRxMetadata;
+    m_pendingRx.clear();
+    m_pendingRxMetadata.clear();
+    appendReceivedData(data, metadata);
+}
+
+void DataTab::clearPendingReceivedData()
+{
+    m_pendingRx.clear();
+    m_pendingRxMetadata.clear();
 }
 
 void DataTab::on_sendButton_clicked()
@@ -343,7 +543,7 @@ void DataTab::on_sendButton_clicked()
         else
             data = dataCodec->fromUnicode(ui->sendEdit->text());
     }
-    if(ui->data_suffixBox->isChecked())
+    if(ui->data_suffixCheckBox->isChecked())
     {
         if(ui->data_suffixTypeBox->currentIndex() == 0)
         {
@@ -365,50 +565,12 @@ void DataTab::on_sendButton_clicked()
 
 void DataTab::syncReceivedEditWithData()
 {
-    RxSlider->blockSignals(true);
-    if(isReceivedDataHex)
-    {
-        if(RxTimestampEnabled)
-        {
-            ui->receivedEdit->clear();
-            for(const Metadata& item : qAsConst(*RxMetadata))
-            {
-                QByteArray dataItem = rawReceivedData->mid(item.pos, item.len);
-                ui->receivedEdit->appendPlainText(stringWithTimestamp(dataItem.toHex(' '), item.timestamp));
-            }
-        }
-        else
-        {
-            ui->receivedEdit->setPlainText(rawReceivedData->toHex(' ') + ' ');
-        }
-    }
-    else
-    {
-        if(RxTimestampEnabled)
-        {
-            ui->receivedEdit->clear();
-            for(const Metadata& item : qAsConst(*RxMetadata))
-            {
-                QByteArray dataItem = rawReceivedData->mid(item.pos, item.len);
-                ui->receivedEdit->appendPlainText(stringWithTimestamp(dataCodec->toUnicode(dataItem), item.timestamp));
-            }
-        }
-        else
-        {
-            // sync, use QTextCodec
-            ui->receivedEdit->setPlainText(dataCodec->toUnicode(*rawReceivedData));
-        }
-    }
-    RxSlider->blockSignals(false);
-//    qDebug() << toHEX(*rawReceivedData);
+    rebuildLog();
 }
 
 void DataTab::syncSendedEditWithData()
 {
-    if(isSendedDataHex)
-        ui->sendedEdit->setPlainText(rawSendedData->toHex(' ') + ' ');
-    else
-        ui->sendedEdit->setPlainText(dataCodec->toUnicode(*rawSendedData));
+    rebuildLog();
 }
 
 void DataTab::setConnection(Connection* conn)
@@ -456,105 +618,365 @@ bool DataTab::getRxRealtimeState()
 }
 
 
-void DataTab::appendSendedData(const QByteArray& data)
+static QColor blendColor(const QColor &a, const QColor &b, double t)
 {
-    ui->sendedEdit->moveCursor(QTextCursor::End);
-    if(isSendedDataHex)
+    return QColor::fromRgbF(a.redF() * (1.0 - t) + b.redF() * t,
+                            a.greenF() * (1.0 - t) + b.greenF() * t,
+                            a.blueF() * (1.0 - t) + b.blueF() * t);
+}
+
+QColor DataTab::logSendColor() const
+{
+    return logArrowColor(true);
+}
+
+QColor DataTab::logReceiveColor() const
+{
+    return logDataColor();
+}
+
+QColor DataTab::logDataColor() const
+{
+    // Message bodies always use the default text color (both directions).
+    const MiuixStyle::ColorScheme scheme = MiuixStyle::currentScheme();
+    if(scheme.onSurface.isValid())
+        return scheme.onSurface;
+    return qApp->property("miuixDark").toBool() ? QColor("#E8EAF2") : QColor("#232832");
+}
+
+QColor DataTab::logArrowColor(bool sent) const
+{
+    // Sent arrows use the primary accent, received arrows the tertiary color.
+    const MiuixStyle::ColorScheme scheme = MiuixStyle::currentScheme();
+    if(sent)
     {
-        ui->sendedEdit->insertPlainText(data.toHex(' ') + ' ');
-        TxHexCounter += data.length();
-        if(TxHexCounter > 5000)
-        {
-            ui->sendedEdit->insertPlainText("\n");
-            TxHexCounter = 0;
-        }
+        if(scheme.primary.isValid())
+            return scheme.primary;
+        QColor c = qApp->property("miuixAccent").value<QColor>();
+        if(!c.isValid())
+            c = QColor("#3482FF");
+        if(qApp->property("miuixDark").toBool())
+            c = c.lighter(122);
+        return c;
     }
-    else
+    if(scheme.tertiary.isValid())
+        return scheme.tertiary;
+    return qApp->property("miuixDark").toBool() ? QColor("#6FD3C7") : QColor("#0F8A7E");
+}
+
+QColor DataTab::logTimestampColor(bool sent) const
+{
+    // Muted variant of the direction color: distinct from the bright arrow
+    // and from the default-colored data body.
+    const MiuixStyle::ColorScheme scheme = MiuixStyle::currentScheme();
+    const QColor surface = scheme.surface.isValid()
+        ? scheme.surface
+        : (qApp->property("miuixDark").toBool() ? QColor("#1B1B20") : QColor("#F4F6FA"));
+    return blendColor(logArrowColor(sent), surface, 0.45);
+}
+
+QString DataTab::logBody(const LogEntry &entry) const
+{
+    if(entry.sent)
+        return isSendedDataHex ? entry.raw.toHex(' ') : entry.text;
+    if(isReceivedDataHex)
+        return entry.raw.toHex(' ');
+    return entry.text;
+}
+
+void DataTab::appendLogToDocument(bool sent, qint64 timestamp, bool withTimestamp, const QString &text, bool forceNewLine)
+{
+    if(text.isEmpty())
+        return;
+    QTextDocument *doc = ui->logEdit->document();
+    QTextCursor cur(doc);
+    cur.movePosition(QTextCursor::End);
+
+    const int dirValue = sent ? 2 : 1;
+    const bool atLineStartBefore = doc->isEmpty() || (cur.positionInBlock() == 0);
+    if(!doc->isEmpty() && !atLineStartBefore)
     {
-        ui->sendedEdit->insertPlainText(dataCodec->toUnicode(data));
+        const int lastDir = doc->lastBlock().blockFormat().property(QTextFormat::UserProperty).toInt();
+        if(forceNewLine || lastDir != dirValue)
+            cur.insertBlock();
+    }
+
+    // New blocks inherit the block format, so set the direction property once.
+    QTextBlockFormat directionFormat = cur.blockFormat();
+    directionFormat.setProperty(QTextFormat::UserProperty, dirValue);
+    cur.setBlockFormat(directionFormat);
+
+    QStringList lines = text.split(QLatin1Char('\n'));
+    for(QString &line : lines)
+    {
+        if(line.endsWith(QLatin1Char('\r')))
+            line.chop(1);
+    }
+
+    QTextCharFormat dataFmt;
+    dataFmt.setForeground(logDataColor());
+    QTextCharFormat arrowFmt;
+    arrowFmt.setForeground(logArrowColor(sent));
+    arrowFmt.setFontWeight(QFont::DemiBold);
+    QTextCharFormat tsFmt;
+    tsFmt.setForeground(logTimestampColor(sent));
+    const QString arrow = sent ? QStringLiteral("→ ") : QStringLiteral("← ");
+    const QString tsPrefix = withTimestamp ? stringWithTimestamp(QString(), timestamp) : QString();
+
+    const bool needFirstArrow = doc->isEmpty() || cur.positionInBlock() == 0;
+    for(int i = 0; i < lines.size(); ++i)
+    {
+        const QString &line = lines.at(i);
+        if(i > 0)
+        {
+            cur.insertBlock();
+            QTextBlockFormat bf = cur.blockFormat();
+            bf.setProperty(QTextFormat::UserProperty, dirValue);
+            cur.setBlockFormat(bf);
+        }
+        const bool needArrow = (i > 0 || needFirstArrow) && !line.isEmpty();
+        if(needArrow)
+            cur.insertText(arrow, arrowFmt);
+        if(i == 0 && withTimestamp)
+            cur.insertText(tsPrefix, tsFmt);
+        if(!line.isEmpty())
+            cur.insertText(line, dataFmt);
     }
 }
 
-// TODO:
-// split sync process, add processEvents()
-// void MainWindow::syncEditWithData()
+void DataTab::appendLogEntryVisual(const LogEntry &entry, bool forceNewLine)
+{
+    const QString body = logBody(entry);
+    const bool withTs = RxTimestampEnabled;
+    const bool newLine = forceNewLine || entry.sent || withTs;
+    appendLogToDocument(entry.sent, entry.timestamp, withTs, body, newLine);
+}
+
+void DataTab::appendLogEntry(const LogEntry &entry, bool forceNewLine)
+{
+    m_logEntries.append(entry);
+    if(m_logEntries.size() > 6000)
+        m_logEntries.remove(0, m_logEntries.size() - 5000);
+    appendLogEntryVisual(entry, forceNewLine);
+}
+
+void DataTab::rebuildLog()
+{
+    // Disable repaints/undo while the whole document is regenerated, otherwise
+    // toggling HEX/timestamps on a large log freezes the UI.
+    QTextDocument *doc = ui->logEdit->document();
+    ui->logEdit->blockSignals(true);
+    ui->logEdit->setUpdatesEnabled(false);
+    const bool undoEnabled = doc->isUndoRedoEnabled();
+    doc->setUndoRedoEnabled(false);
+    ui->logEdit->clear();
+    for(const LogEntry &entry : qAsConst(m_logEntries))
+        appendLogEntryVisual(entry);
+    doc->setUndoRedoEnabled(undoEnabled);
+    ui->logEdit->setUpdatesEnabled(true);
+    ui->logEdit->blockSignals(false);
+    if(ui->receivedLatestBox->isChecked())
+        RxSlider->setValue(RxSlider->maximum());
+}
+
+void DataTab::clearLogDirection(bool sent)
+{
+    QVector<LogEntry> keep;
+    keep.reserve(m_logEntries.size());
+    for(const LogEntry &entry : qAsConst(m_logEntries))
+    {
+        if(entry.sent != sent)
+            keep.append(entry);
+    }
+    m_logEntries = keep;
+    rebuildLog();
+}
+
+QString DataTab::logTextForDirection(bool sent) const
+{
+    QStringList lines;
+    const QTextDocument *doc = ui->logEdit->document();
+    for(QTextBlock block = doc->begin(); block.isValid(); block = block.next())
+    {
+        const int dir = block.blockFormat().property(QTextFormat::UserProperty).toInt();
+        if((dir == 2) == sent)
+            lines.append(block.text());
+    }
+    return lines.join(QLatin1Char('\n'));
+}
+
+void DataTab::refreshLogColors()
+{
+    if(!ui || !ui->logEdit)
+        return;
+    const QColor dataColor = logDataColor();
+    const QColor sentArrow = logArrowColor(true);
+    const QColor recvArrow = logArrowColor(false);
+    const QColor sentTs = logTimestampColor(true);
+    const QColor recvTs = logTimestampColor(false);
+    if(dataColor == m_lastDataColor && sentArrow == m_lastSentArrow && recvArrow == m_lastRecvArrow
+       && sentTs == m_lastSentTs && recvTs == m_lastRecvTs)
+        return;
+    m_lastDataColor = dataColor;
+    m_lastSentArrow = sentArrow;
+    m_lastRecvArrow = recvArrow;
+    m_lastSentTs = sentTs;
+    m_lastRecvTs = recvTs;
+
+    QTextDocument *doc = ui->logEdit->document();
+    QTextCursor edit(doc);
+    ui->logEdit->setUpdatesEnabled(false);
+    edit.beginEditBlock();
+    // 1) Whole document gets the default data color in one operation.
+    QTextCharFormat base;
+    base.setForeground(dataColor);
+    edit.select(QTextCursor::Document);
+    edit.mergeCharFormat(base);
+    // 2) Re-color only arrows and timestamps block by block.
+    for(QTextBlock block = doc->begin(); block.isValid(); block = block.next())
+    {
+        const bool sent = block.blockFormat().property(QTextFormat::UserProperty).toInt() == 2;
+        const QString text = block.text();
+        int pos = 0;
+        const QString arrow = sent ? QStringLiteral("→ ") : QStringLiteral("← ");
+        if(text.startsWith(arrow))
+        {
+            QTextCursor c(doc);
+            c.setPosition(block.position());
+            c.setPosition(block.position() + arrow.size(), QTextCursor::KeepAnchor);
+            QTextCharFormat f;
+            f.setForeground(sent ? sentArrow : recvArrow);
+            f.setFontWeight(QFont::DemiBold);
+            c.mergeCharFormat(f);
+            pos = arrow.size();
+        }
+        if(pos < text.size() && text.at(pos) == QLatin1Char('['))
+        {
+            const int close = text.indexOf(QLatin1Char(']'), pos);
+            if(close > pos)
+            {
+                int end = close + 1;
+                if(end < text.size() && text.at(end) == QLatin1Char(' '))
+                    ++end;
+                QTextCursor c(doc);
+                c.setPosition(block.position() + pos);
+                c.setPosition(block.position() + end, QTextCursor::KeepAnchor);
+                QTextCharFormat f;
+                f.setForeground(sent ? sentTs : recvTs);
+                c.mergeCharFormat(f);
+            }
+        }
+    }
+    edit.endEditBlock();
+    ui->logEdit->setUpdatesEnabled(true);
+}
+
+void DataTab::appendSendedData(const QByteArray& data)
+{
+    if(data.isEmpty())
+        return;
+    LogEntry entry;
+    entry.sent = true;
+    entry.timestamp = QDateTime::currentMSecsSinceEpoch();
+    entry.raw = data;
+    entry.text = dataCodec ? dataCodec->toUnicode(data) : QString::fromLatin1(data);
+    m_logEntries.append(entry);
+    appendLogEntryVisual(entry, true);
+    RxSlider->setValue(RxSlider->maximum());
+}
+
 void DataTab::appendReceivedData(const QByteArray &data, const QVector<Metadata>& metadata)
 {
     // Record cursor position and selection
-    QTextCursor textCursor = ui->receivedEdit->textCursor();
-    int sliderPos;
-
+    QTextCursor textCursor = ui->logEdit->textCursor();
+    int sliderPos = 0;
     if(!ui->receivedLatestBox->isChecked())
-    {
-        // Record slider position
         sliderPos = RxSlider->sliderPosition();
-    }
 
-    ui->receivedEdit->moveCursor(QTextCursor::End);
+    const auto nextTimestamp = []()
+    {
+        return QDateTime::currentMSecsSinceEpoch();
+    };
+
     if(isReceivedDataHex)
     {
         qint64 offset = 0;
-        QByteArray dataItem;
         if(RxTimestampEnabled)
         {
-            for(const Metadata& item : metadata)
+            for(const Metadata &item : metadata)
             {
-                dataItem = data.mid(offset, item.len);
+                const QByteArray dataItem = data.mid(offset, item.len);
                 offset += item.len;
-                ui->receivedEdit->appendPlainText(stringWithTimestamp(dataItem.toHex(' ') + ' ', item.timestamp));
+                if(dataItem.isEmpty())
+                    continue;
+                LogEntry entry;
+                entry.sent = false;
+                entry.timestamp = item.timestamp;
+                entry.raw = dataItem;
+                entry.text = dataItem.toHex(' ');
+                appendLogEntry(entry, true);
             }
         }
-
-        dataItem = data.mid(offset);
-        ui->receivedEdit->insertPlainText(dataItem.toHex(' ') + ' ');
-        RxHexCounter += dataItem.length();
-        // QPlainTextEdit is not good at handling long line
-        // Seperate for better realtime receiving response
-        if(RxHexCounter > 5000)
+        const QByteArray dataItem = data.mid(offset);
+        if(!dataItem.isEmpty())
         {
-            ui->receivedEdit->insertPlainText("\n");
-            RxHexCounter = 0;
+            LogEntry entry;
+            entry.sent = false;
+            entry.timestamp = nextTimestamp();
+            entry.raw = dataItem;
+            entry.text = dataItem.toHex(' ');
+            appendLogEntry(entry, RxTimestampEnabled);
         }
+        RxHexCounter += dataItem.length();
     }
     else
     {
         qint64 offset = 0;
-        QByteArray dataItem;
         if(RxTimestampEnabled)
         {
-            for(const Metadata& item : metadata)
+            for(const Metadata &item : metadata)
             {
-                dataItem = data.mid(offset, item.len);
+                const QByteArray dataItem = data.mid(offset, item.len);
                 offset += item.len;
-                if(lastReceivedByte == '\r' && !dataItem.isEmpty() && *dataItem.cbegin() == '\n')
-                    ui->receivedEdit->appendPlainText(stringWithTimestamp(RxDecoder->toUnicode(dataItem.right(dataItem.size() - 1)), item.timestamp));
+                if(dataItem.isEmpty())
+                    continue;
+                QString decoded;
+                if(lastReceivedByte == '\r' && dataItem.cbegin() != dataItem.cend() && *dataItem.cbegin() == '\n')
+                    decoded = RxDecoder->toUnicode(dataItem.right(dataItem.size() - 1));
                 else
-                    ui->receivedEdit->appendPlainText(stringWithTimestamp(RxDecoder->toUnicode(dataItem), item.timestamp));
+                    decoded = RxDecoder->toUnicode(dataItem);
                 lastReceivedByte = *dataItem.crbegin();
+                LogEntry entry;
+                entry.sent = false;
+                entry.timestamp = item.timestamp;
+                entry.raw = dataItem;
+                entry.text = decoded;
+                appendLogEntry(entry, true);
             }
         }
+        const QByteArray dataItem = data.mid(offset);
+        if(!dataItem.isEmpty())
+        {
+            QString decoded;
+            if(lastReceivedByte == '\r' && *dataItem.cbegin() == '\n')
+                decoded = RxDecoder->toUnicode(dataItem.right(dataItem.size() - 1));
+            else
+                decoded = RxDecoder->toUnicode(dataItem);
+            lastReceivedByte = *dataItem.crbegin();
+            LogEntry entry;
+            entry.sent = false;
+            entry.timestamp = nextTimestamp();
+            entry.raw = dataItem;
+            entry.text = decoded;
+            appendLogEntry(entry, RxTimestampEnabled);
+        }
+    }
 
-        dataItem = data.mid(offset);
-        // append, use QTextDecoder
-        // if \r and \n are received seperatedly, the rawReceivedData will be fine, but the receivedEdit will have one more empty line
-        // just ignore one of them
-        if(lastReceivedByte == '\r' && !dataItem.isEmpty() && *dataItem.cbegin() == '\n')
-            ui->receivedEdit->insertPlainText(RxDecoder->toUnicode(dataItem.right(dataItem.size() - 1)));
-        else
-            ui->receivedEdit->insertPlainText(RxDecoder->toUnicode(dataItem));
-        lastReceivedByte = *dataItem.crbegin();
-    }
-    ui->receivedEdit->setTextCursor(textCursor);
+    ui->logEdit->setTextCursor(textCursor);
     if(!ui->receivedLatestBox->isChecked())
-    {
-        // Restore slider position
         RxSlider->setSliderPosition(sliderPos);
-    }
     else
-    {
-        // Sometimes the slider position is a few lines above the maximum position
         RxSlider->setSliderPosition(RxSlider->maximum());
-    }
 }
 
 void DataTab::on_data_flowDTRBox_clicked(bool checked)
@@ -576,24 +998,10 @@ void DataTab::on_data_unescapeBox_stateChanged(int arg1)
     unescapeSendedData = (arg1 == Qt::Checked);
 }
 
-void DataTab::on_sendedEdit_selectionChanged()
+void DataTab::onLogSelectionChanged()
 {
-    if(ui->sendedEdit->textCursor().hasSelection())
-    {
-        ui->sendedExportButton->setText(tr("Export Selected"));
-        ui->sendedCopyButton->setText(tr("Copy Selected"));
-    }
-    else
-    {
-        ui->sendedExportButton->setText(tr("Export"));
-        ui->sendedCopyButton->setText(tr("Copy All"));
-    }
-}
-
-
-void DataTab::on_receivedEdit_selectionChanged()
-{
-    if(ui->receivedEdit->textCursor().hasSelection())
+    const bool hasSelection = ui->logEdit->textCursor().hasSelection();
+    if(hasSelection)
     {
         ui->receivedExportButton->setText(tr("Export Selected"));
         ui->receivedCopyButton->setText(tr("Copy Selected"));
@@ -602,6 +1010,538 @@ void DataTab::on_receivedEdit_selectionChanged()
     {
         ui->receivedExportButton->setText(tr("Export"));
         ui->receivedCopyButton->setText(tr("Copy All"));
+    }
+}
+
+void DataTab::appendCanRow(QTableWidget *table, QHash<quint64, int> &rows, QHash<quint64, qint64> &lastMs, const CanFrame &frame, bool sent)
+{
+    if(!table)
+        return;
+    const bool isTx = (table == ui->canTxTable);
+    QScopedValueRollback<bool> guard(m_updatingCanTx, true);
+    const quint64 key = canRowKey(frame);
+    const qint64 now = frame.timestamp ? frame.timestamp : QDateTime::currentMSecsSinceEpoch();
+    int row = rows.value(key, -1);
+    if(row < 0 || row >= table->rowCount())
+    {
+        row = table->rowCount();
+        table->insertRow(row);
+        rows.insert(key, row);
+        for(int c = 0; c < table->columnCount(); ++c)
+        {
+            QTableWidgetItem *cell = new QTableWidgetItem();
+            // Editable in the transmit table: CAN-ID, Data, Period, Trigger, Comment.
+            if(!isTx || !(c == 0 || c == 3 || c == 4 || c == 6 || c == 7))
+                cell->setFlags(cell->flags() & ~Qt::ItemIsEditable);
+            table->setItem(row, c, cell);
+        }
+        table->item(row, 0)->setText(canIdText(frame));
+        table->item(row, 1)->setText(canTypeText(frame));
+        if(sent && table->columnCount() >= 8)
+        {
+            table->item(row, 4)->setText(QStringLiteral("0 ms"));
+            table->item(row, 4)->setData(Qt::UserRole, 0);
+            table->item(row, 6)->setText(tr("Manual"));
+            table->item(row, 6)->setData(Qt::UserRole, false);
+            table->item(row, 7)->setText(QString());
+        }
+        if(isTx)
+        {
+            for(int c : {0, 3, 4, 6, 7})
+                if(table->item(row, c))
+                    table->item(row, c)->setFlags(table->item(row, c)->flags() | Qt::ItemIsEditable);
+            table->item(row, 0)->setData(Qt::UserRole, key);
+            if(m_canTxFrames.size() <= row)
+                m_canTxFrames.resize(row + 1);
+            m_canTxFrames[row] = frame;
+            if(m_canTxComments.size() <= row)
+                while(m_canTxComments.size() < row + 1) m_canTxComments.append(QString());
+        }
+    }
+    else if(isTx && sent && row < m_canTxFrames.size())
+    {
+        m_canTxFrames[row] = frame;
+    }
+    const QString dataText = QString::fromLatin1(frame.data.toHex(' ')).toUpper();
+    table->item(row, 0)->setText(canIdText(frame));
+    table->item(row, 1)->setText(canTypeText(frame));
+    table->item(row, 2)->setText(QString::number(frame.data.size()));
+    table->item(row, 3)->setText(dataText);
+    table->item(row, 3)->setToolTip(dataText);
+    const qint64 delta = lastMs.contains(key) ? qMax<qint64>(0, now - lastMs.value(key)) : 0;
+    lastMs.insert(key, now);
+    if(!isTx)
+        table->item(row, 4)->setText(QString::number(delta) + " ms");
+    bool ok = false;
+    const int count = table->item(row, 5)->text().toInt(&ok);
+    table->item(row, 5)->setText(QString::number(ok ? count + 1 : 1));
+}
+
+void DataTab::appendCanTraceRow(const CanFrame &frame, bool sent)
+{
+    if(!m_canTraceTable)
+        return;
+    const int maxRows = 5000;
+    QScrollBar *sb = m_canTraceTable->verticalScrollBar();
+    const bool atBottom = (!sb || sb->value() >= sb->maximum() - 2);
+    if(m_canTraceTable->rowCount() >= maxRows)
+        m_canTraceTable->removeRow(0);
+    const int row = m_canTraceTable->rowCount();
+    m_canTraceTable->insertRow(row);
+    const qint64 ts = frame.timestamp ? frame.timestamp : QDateTime::currentMSecsSinceEpoch();
+    const QString timeText = QDateTime::fromMSecsSinceEpoch(ts).toString("HH:mm:ss.zzz");
+    const QString dirText = sent ? QStringLiteral("→ Tx") : QStringLiteral("← Rx");
+    const QString dataText = QString::fromLatin1(frame.data.toHex(' ')).toUpper();
+    QTableWidgetItem *timeItem = new QTableWidgetItem(timeText);
+    QTableWidgetItem *dirItem = new QTableWidgetItem(dirText);
+    QTableWidgetItem *idItem = new QTableWidgetItem(canIdText(frame));
+    QTableWidgetItem *typeItem = new QTableWidgetItem(canTypeText(frame));
+    QTableWidgetItem *lenItem = new QTableWidgetItem(QString::number(frame.data.size()));
+    QTableWidgetItem *dataItem = new QTableWidgetItem(dataText);
+    dataItem->setToolTip(dataText);
+    const QColor arrowColor = logArrowColor(sent);
+    dirItem->setForeground(arrowColor);
+    dirItem->setTextAlignment(Qt::AlignCenter);
+    lenItem->setTextAlignment(Qt::AlignCenter);
+    m_canTraceTable->setItem(row, 0, timeItem);
+    m_canTraceTable->setItem(row, 1, dirItem);
+    m_canTraceTable->setItem(row, 2, idItem);
+    m_canTraceTable->setItem(row, 3, typeItem);
+    m_canTraceTable->setItem(row, 4, lenItem);
+    m_canTraceTable->setItem(row, 5, dataItem);
+    if(atBottom)
+        m_canTraceTable->scrollToBottom();
+}
+
+void DataTab::appendCanFrame(const CanFrame &frame, bool sent)
+{
+    appendCanTraceRow(frame, sent);
+    if(sent)
+        appendCanRow(ui->canTxTable, m_canTxRows, m_canTxLastMs, frame, true);
+    else
+        appendCanRow(ui->canRxTable, m_canRxRows, m_canRxLastMs, frame, false);
+}
+
+void DataTab::clearCanLog()
+{
+    // Clears the receive log and trace history while keeping the user's
+    // configured transmit frames (and any cyclic sends) intact.
+    if(ui->canRxTable)
+        ui->canRxTable->setRowCount(0);
+    m_canRxRows.clear();
+    m_canRxLastMs.clear();
+    if(m_canTraceTable)
+        m_canTraceTable->setRowCount(0);
+    m_canTxLastMs.clear();
+    if(ui->canTxTable)
+    {
+        QScopedValueRollback<bool> guard(m_updatingCanTx, true);
+        for(int row = 0; row < ui->canTxTable->rowCount(); ++row)
+        {
+            if(QTableWidgetItem *countItem = ui->canTxTable->item(row, 5))
+                countItem->setText(QStringLiteral("0"));
+        }
+    }
+}
+
+void DataTab::clearCanTables()
+{
+    if(ui->canRxTable)
+        ui->canRxTable->setRowCount(0);
+    {
+        QScopedValueRollback<bool> guard(m_updatingCanTx, true);
+        if(ui->canTxTable)
+            ui->canTxTable->setRowCount(0);
+    }
+    m_canRxRows.clear();
+    m_canTxRows.clear();
+    m_canRxLastMs.clear();
+    m_canTxLastMs.clear();
+    m_canTxFrames.clear();
+    m_canTxComments.clear();
+    m_canTxNextDue.clear();
+    if(m_canTraceTable)
+        m_canTraceTable->setRowCount(0);
+    if(m_canTxTimer)
+        m_canTxTimer->stop();
+}
+
+void DataTab::rebuildCanTxRows()
+{
+    m_canTxRows.clear();
+    for(int r = 0; r < ui->canTxTable->rowCount(); ++r)
+    {
+        if(QTableWidgetItem *it = ui->canTxTable->item(r, 0))
+            m_canTxRows.insert(it->data(Qt::UserRole).toULongLong(), r);
+    }
+}
+
+void DataTab::updateCanTxRow(int row)
+{
+    if(row < 0 || row >= ui->canTxTable->rowCount() || row >= m_canTxFrames.size())
+        return;
+    QScopedValueRollback<bool> guard(m_updatingCanTx, true);
+    const CanFrame &f = m_canTxFrames.at(row);
+    auto setText = [&](int col, const QString &text)
+    {
+        if(QTableWidgetItem *it = ui->canTxTable->item(row, col))
+            it->setText(text);
+    };
+    const QString dataText = QString::fromLatin1(f.data.toHex(' ')).toUpper();
+    setText(0, canIdText(f));
+    setText(1, canTypeText(f));
+    setText(2, QString::number(f.data.size()));
+    setText(3, dataText);
+    setText(7, row < m_canTxComments.size() ? m_canTxComments.at(row) : QString());
+    if(QTableWidgetItem *it = ui->canTxTable->item(row, 0))
+        it->setData(Qt::UserRole, canRowKey(f));
+    if(QTableWidgetItem *it = ui->canTxTable->item(row, 3))
+        it->setToolTip(dataText);
+    rebuildCanTxRows();
+}
+
+void DataTab::sendCanTxRow(int row)
+{
+    if(row < 0 || row >= m_canTxFrames.size())
+        return;
+    CanFrame frame = m_canTxFrames.at(row);
+    frame.timestamp = 0;
+    emit canFrameSendRequest(frame);
+}
+
+void DataTab::deleteCanTxRow(int row)
+{
+    if(row < 0 || row >= ui->canTxTable->rowCount())
+        return;
+    if(row < m_canTxFrames.size())
+        m_canTxNextDue.remove(canRowKey(m_canTxFrames.at(row)));
+    {
+        QScopedValueRollback<bool> guard(m_updatingCanTx, true);
+        ui->canTxTable->removeRow(row);
+    }
+    if(row < m_canTxFrames.size())
+        m_canTxFrames.remove(row);
+    if(row < m_canTxComments.size())
+        m_canTxComments.removeAt(row);
+    rebuildCanTxRows();
+    updateCanTxTimerState();
+}
+
+void DataTab::onCanTxItemChanged(QTableWidgetItem *item)
+{
+    if(m_updatingCanTx || !item || item->tableWidget() != ui->canTxTable)
+        return;
+    const int row = item->row();
+    const int col = item->column();
+    if(row < 0 || row >= m_canTxFrames.size())
+        return;
+    QScopedValueRollback<bool> guard(m_updatingCanTx, true);
+    CanFrame &frame = m_canTxFrames[row];
+    if(col == 0)
+    {
+        const quint64 oldKey = canRowKey(frame);
+        QString t = item->text().trimmed();
+        if(t.endsWith('h', Qt::CaseInsensitive))
+            t.chop(1);
+        if(t.startsWith("0x", Qt::CaseInsensitive))
+            t = t.mid(2);
+        bool ok = false;
+        const uint id = t.toUInt(&ok, 16);
+        if(!ok || id > 0x1FFFFFFF)
+        {
+            item->setText(canIdText(frame));
+            return;
+        }
+        frame.id = id;
+        if(id > 0x7FF)
+            frame.extended = true;
+        if(oldKey != canRowKey(frame))
+        {
+            m_canTxNextDue.remove(oldKey);
+            m_canTxNextDue.remove(canRowKey(frame));
+        }
+        item->setText(canIdText(frame));
+        item->setData(Qt::UserRole, canRowKey(frame));
+        if(QTableWidgetItem *typeItem = ui->canTxTable->item(row, 1))
+            typeItem->setText(canTypeText(frame));
+        rebuildCanTxRows();
+    }
+    else if(col == 3)
+    {
+        QByteArray data;
+        if(!parseHexBytes(item->text(), &data) || data.size() > (frame.fd ? 64 : 8))
+        {
+            item->setText(QString::fromLatin1(frame.data.toHex(' ')).toUpper());
+            return;
+        }
+        frame.data = data;
+        const QString dataText = QString::fromLatin1(data.toHex(' ')).toUpper();
+        item->setText(dataText);
+        item->setToolTip(dataText);
+        if(QTableWidgetItem *lenItem = ui->canTxTable->item(row, 2))
+            lenItem->setText(QString::number(data.size()));
+    }
+    else if(col == 4)
+    {
+        // Period in milliseconds: 0 (or empty) means manual trigger.
+        QString t = item->text().trimmed().toLower();
+        t.remove(QStringLiteral("ms"));
+        t = t.trimmed();
+        bool ok = false;
+        const int period = t.isEmpty() ? 0 : t.toInt(&ok);
+        if(!t.isEmpty() && (!ok || period < 0))
+        {
+            item->setText(QString::number(canTxPeriodMs(row)) + " ms");
+            return;
+        }
+        const bool cyclic = period > 0;
+        item->setData(Qt::UserRole, cyclic ? period : 0);
+        item->setText(QString::number(cyclic ? period : 0) + " ms");
+        if(QTableWidgetItem *triggerItem = ui->canTxTable->item(row, 6))
+        {
+            triggerItem->setData(Qt::UserRole, cyclic);
+            triggerItem->setText(cyclic ? tr("Cyclic") : tr("Manual"));
+        }
+        if(row < m_canTxFrames.size())
+            m_canTxNextDue.remove(canRowKey(m_canTxFrames.at(row)));
+        updateCanTxTimerState();
+    }
+    else if(col == 6)
+    {
+        const QString t = item->text().trimmed();
+        const bool cyclic = (t.compare(tr("Cyclic"), Qt::CaseInsensitive) == 0
+                             || t.compare(QStringLiteral("Cyclic"), Qt::CaseInsensitive) == 0);
+        const bool manual = (t.compare(tr("Manual"), Qt::CaseInsensitive) == 0
+                             || t.compare(QStringLiteral("Manual"), Qt::CaseInsensitive) == 0);
+        if(!cyclic && !manual)
+        {
+            item->setText(canTxIsCyclic(row) ? tr("Cyclic") : tr("Manual"));
+            return;
+        }
+        applyCanTxTrigger(row, cyclic);
+    }
+    else if(col == 7)
+    {
+        if(m_canTxComments.size() <= row)
+            while(m_canTxComments.size() < row + 1) m_canTxComments.append(QString());
+        m_canTxComments[row] = item->text();
+    }
+}
+
+int DataTab::canTxPeriodMs(int row) const
+{
+    if(!ui->canTxTable || row < 0 || row >= ui->canTxTable->rowCount())
+        return 0;
+    QTableWidgetItem *it = ui->canTxTable->item(row, 4);
+    return it ? it->data(Qt::UserRole).toInt() : 0;
+}
+
+bool DataTab::canTxIsCyclic(int row) const
+{
+    if(!ui->canTxTable || row < 0 || row >= ui->canTxTable->rowCount())
+        return false;
+    QTableWidgetItem *it = ui->canTxTable->item(row, 6);
+    return it && it->data(Qt::UserRole).toBool();
+}
+
+void DataTab::applyCanTxTrigger(int row, bool cyclic)
+{
+    if(!ui->canTxTable || row < 0 || row >= ui->canTxTable->rowCount())
+        return;
+    QScopedValueRollback<bool> guard(m_updatingCanTx, true);
+    QTableWidgetItem *periodItem = ui->canTxTable->item(row, 4);
+    QTableWidgetItem *triggerItem = ui->canTxTable->item(row, 6);
+    if(!periodItem || !triggerItem)
+        return;
+    int period = periodItem->data(Qt::UserRole).toInt();
+    if(cyclic && period <= 0)
+        period = 100; // default cycle time when switching to Cyclic
+    if(!cyclic)
+        period = 0;
+    periodItem->setData(Qt::UserRole, period);
+    periodItem->setText(QString::number(period) + " ms");
+    triggerItem->setData(Qt::UserRole, cyclic);
+    triggerItem->setText(cyclic ? tr("Cyclic") : tr("Manual"));
+    if(row < m_canTxFrames.size())
+        m_canTxNextDue.remove(canRowKey(m_canTxFrames.at(row)));
+    updateCanTxTimerState();
+}
+
+void DataTab::updateCanTxTimerState()
+{
+    if(!m_canTxTimer || !ui->canTxTable)
+        return;
+    bool any = false;
+    for(int row = 0; row < ui->canTxTable->rowCount(); ++row)
+    {
+        if(canTxIsCyclic(row) && canTxPeriodMs(row) > 0)
+        {
+            any = true;
+            break;
+        }
+    }
+    if(any && !m_canTxTimer->isActive())
+        m_canTxTimer->start();
+    if(!any)
+    {
+        m_canTxTimer->stop();
+        m_canTxNextDue.clear();
+    }
+}
+
+void DataTab::onCanTxTimer()
+{
+    if(!ui->canTxTable)
+        return;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    bool any = false;
+    for(int row = 0; row < ui->canTxTable->rowCount() && row < m_canTxFrames.size(); ++row)
+    {
+        if(!canTxIsCyclic(row))
+            continue;
+        const int period = canTxPeriodMs(row);
+        if(period <= 0)
+            continue;
+        any = true;
+        const quint64 key = canRowKey(m_canTxFrames.at(row));
+        const qint64 due = m_canTxNextDue.value(key, 0);
+        if(due == 0 || now >= due)
+        {
+            CanFrame frame = m_canTxFrames.at(row);
+            frame.timestamp = 0;
+            emit canFrameSendRequest(frame);
+            m_canTxNextDue[key] = now + period;
+        }
+    }
+    if(!any)
+        m_canTxTimer->stop();
+}
+
+bool DataTab::editCanFrameDialog(CanFrame *frame, QString *comment, bool addMode)
+{
+    if(!frame)
+        return false;
+    QDialog dlg(this);
+    dlg.setWindowTitle(addMode ? tr("Add CAN Frame") : tr("Edit CAN Frame"));
+    QFormLayout form(&dlg);
+    QLineEdit idEdit(canIdText(*frame), &dlg);
+    QLineEdit dataEdit(QString::fromLatin1(frame->data.toHex(' ')).toUpper(), &dlg);
+    dataEdit.setPlaceholderText("11 22 33 44 55 66 77 88");
+    QLineEdit commentEdit(comment ? *comment : QString(), &dlg);
+    QCheckBox fdBox(tr("CAN FD"), &dlg);
+    fdBox.setChecked(frame->fd);
+    QCheckBox extBox(tr("Extended Frame"), &dlg);
+    extBox.setChecked(frame->extended);
+    form.addRow(tr("CAN-ID (hex):"), &idEdit);
+    form.addRow(tr("Data (hex):"), &dataEdit);
+    form.addRow(QString(), &fdBox);
+    form.addRow(QString(), &extBox);
+    form.addRow(tr("Comment:"), &commentEdit);
+    QDialogButtonBox bb(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    form.addRow(&bb);
+    connect(&bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(&bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+
+    while(dlg.exec() == QDialog::Accepted)
+    {
+        QString idText = idEdit.text().trimmed();
+        if(idText.endsWith('h', Qt::CaseInsensitive))
+            idText.chop(1);
+        if(idText.startsWith("0x", Qt::CaseInsensitive))
+            idText = idText.mid(2);
+        bool ok = false;
+        const uint id = idText.toUInt(&ok, 16);
+        if(!ok || id > 0x1FFFFFFF)
+        {
+            QMessageBox::warning(&dlg, dlg.windowTitle(), tr("Invalid CAN-ID."));
+            continue;
+        }
+        QByteArray data;
+        if(!parseHexBytes(dataEdit.text(), &data))
+        {
+            QMessageBox::warning(&dlg, dlg.windowTitle(), tr("Invalid data hex."));
+            continue;
+        }
+        const int maxLen = fdBox.isChecked() ? 64 : 8;
+        if(data.size() > maxLen)
+        {
+            QMessageBox::warning(&dlg, dlg.windowTitle(), tr("Data length cannot exceed %1 bytes.").arg(maxLen));
+            continue;
+        }
+        frame->id = id;
+        frame->extended = extBox.isChecked() || id > 0x7FF;
+        frame->fd = fdBox.isChecked();
+        frame->data = data;
+        if(comment)
+            *comment = commentEdit.text();
+        return true;
+    }
+    return false;
+}
+
+void DataTab::onCanTxContextMenu(const QPoint &pos)
+{
+    if(!ui->canTxTable)
+        return;
+    const int row = ui->canTxTable->indexAt(pos).row();
+    QMenu menu(this);
+    QAction *addAction = menu.addAction(tr("Add Frame..."));
+    QAction *editAction = nullptr;
+    QAction *sendAction = nullptr;
+    QAction *deleteAction = nullptr;
+    if(row >= 0)
+    {
+        menu.addSeparator();
+        editAction = menu.addAction(tr("Edit Frame..."));
+        sendAction = menu.addAction(tr("Send This Frame"));
+        deleteAction = menu.addAction(tr("Delete Frame"));
+    }
+    QAction *chosen = menu.exec(ui->canTxTable->viewport()->mapToGlobal(pos));
+    if(chosen == addAction)
+    {
+        CanFrame frame;
+        frame.id = 0x100;
+        QString comment;
+        if(!editCanFrameDialog(&frame, &comment, true))
+            return;
+        frame.timestamp = QDateTime::currentMSecsSinceEpoch();
+        appendCanFrame(frame, true);
+        const int newRow = m_canTxFrames.size() - 1;
+        if(newRow >= 0)
+        {
+            if(m_canTxComments.size() <= newRow)
+                while(m_canTxComments.size() < newRow + 1) m_canTxComments.append(QString());
+            m_canTxComments[newRow] = comment;
+            QScopedValueRollback<bool> guard(m_updatingCanTx, true);
+            if(QTableWidgetItem *it = ui->canTxTable->item(newRow, 7))
+                it->setText(comment);
+        }
+        emit canFrameSendRequest(frame);
+    }
+    else if(chosen == editAction && row >= 0 && row < m_canTxFrames.size())
+    {
+        CanFrame frame = m_canTxFrames.at(row);
+        QString comment = row < m_canTxComments.size() ? m_canTxComments.at(row) : QString();
+        if(!editCanFrameDialog(&frame, &comment, false))
+            return;
+        frame.timestamp = 0;
+        m_canTxNextDue.remove(canRowKey(m_canTxFrames.at(row)));
+        m_canTxNextDue.remove(canRowKey(frame));
+        m_canTxFrames[row] = frame;
+        if(m_canTxComments.size() <= row)
+            while(m_canTxComments.size() < row + 1) m_canTxComments.append(QString());
+        m_canTxComments[row] = comment;
+        updateCanTxRow(row);
+        updateCanTxTimerState();
+        emit canFrameSendRequest(frame);
+    }
+    else if(chosen == sendAction && row >= 0)
+    {
+        sendCanTxRow(row);
+    }
+    else if(chosen == deleteAction && row >= 0)
+    {
+        deleteCanTxRow(row);
     }
 }
 
@@ -615,7 +1555,7 @@ void DataTab::showUpTabHelper(int tabID)
     emit showUpTab(tabID);
 }
 
-inline QString DataTab::stringWithTimestamp(const QString& str, qint64 timestamp)
+inline QString DataTab::stringWithTimestamp(const QString& str, qint64 timestamp) const
 {
     return ('[' + QDateTime::fromMSecsSinceEpoch(timestamp).toString(Qt::ISODateWithMs) + "] " + str);
 }
@@ -656,21 +1596,5 @@ void DataTab::recordDataToBeSent()
     settings->endGroup();
 }
 
-#ifdef Q_OS_ANDROID
-void DataTab::onSharedTextReceived(JNIEnv *env, jobject thiz, jstring text)
-{
-    // append the received text to the end of the sendEdit
-    Q_UNUSED(thiz)
-    const char* str = env->GetStringUTFChars(text, nullptr);
-    //QTimer::singleShot(0, QApplication::instance(), )
-    QString ori = m_currInstance->ui->sendEdit->text();
-    m_currInstance->ui->sendEdit->setText(ori + QString(str));
-    env->ReleaseStringUTFChars(text, str);
-    m_currInstance->showUpTabHelper(1);
-}
-
-DataTab* DataTab::m_currInstance = nullptr;
-
-#endif
 
 

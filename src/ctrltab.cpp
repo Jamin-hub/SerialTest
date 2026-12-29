@@ -1,15 +1,12 @@
-﻿#include "ctrltab.h"
+#include "ctrltab.h"
 #include "ui_ctrltab.h"
 
 #include "controlitem.h"
+#include "protocol.h"
 #include "util.h"
 
 #include <QDateTime>
-#ifndef Q_OS_ANDROID
 #include <QFileDialog>
-#else
-#include <QClipboard>
-#endif
 #include <QMessageBox>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -59,11 +56,76 @@ void CtrlTab::addCtrlItem()
         type = ControlItem::SpinBox;
     QBoxLayout* p = static_cast<QBoxLayout*>(ui->ctrl_itemContents->layout());
     ControlItem* c = new ControlItem(type);
-    connect(c, &ControlItem::send, this, &CtrlTab::send);
-    connect(c, &ControlItem::destroyed, this, &CtrlTab::onCtrlItemDestroyed);
-    connect(this, &CtrlTab::newDataCodec, c, &ControlItem::setDataCodec);
+    bindControlItem(c);
     c->setDataCodec(dataCodec);
     p->insertWidget(ctrlItemCount++, c);
+}
+
+void CtrlTab::bindControlItem(ControlItem *c)
+{
+    connect(c, &ControlItem::send, this, &CtrlTab::send);
+    connect(c, &ControlItem::sendFrameRequest, this, &CtrlTab::onControlFrameRequest);
+    connect(c, &ControlItem::destroyed, this, &CtrlTab::onCtrlItemDestroyed);
+    connect(this, &CtrlTab::newDataCodec, c, &ControlItem::setDataCodec);
+    c->setAvailableBindings(m_ruleNames, m_fieldsByRule, m_ruleDirections);
+}
+
+void CtrlTab::setProtocolEngine(ProtocolEngine *engine)
+{
+    m_protocol = engine;
+    if(m_protocol)
+        connect(m_protocol, &ProtocolEngine::configChanged, this, &CtrlTab::onProtocolChanged);
+    onProtocolChanged();
+}
+
+void CtrlTab::onProtocolChanged()
+{
+    m_ruleNames.clear();
+    m_fieldsByRule.clear();
+    m_ruleDirections.clear();
+    if(m_protocol)
+    {
+        for(const auto &r : m_protocol->rules())
+        {
+            m_ruleNames << r.name;
+            QStringList fields;
+            for(const auto &f : r.fields)
+                fields << f.name;
+            m_fieldsByRule[r.name] = fields;
+            m_ruleDirections[r.name] = r.direction;
+        }
+        ui->ctrl_protoLabel->setText(tr("Protocol rules: %1").arg(m_ruleNames.size()));
+    }
+    else
+        ui->ctrl_protoLabel->clear();
+
+    const QList<ControlItem*> list = ui->ctrl_itemContents->findChildren<ControlItem*>(QString(), Qt::FindDirectChildrenOnly);
+    for(ControlItem *c : list)
+        c->setAvailableBindings(m_ruleNames, m_fieldsByRule, m_ruleDirections);
+}
+
+void CtrlTab::onControlFrameRequest(const QString& rule, const QVariantMap& values)
+{
+    emit sendFrameRequest(rule, values);
+}
+
+void CtrlTab::onFrameDecoded(const DecodedFrame& frame)
+{
+    const QList<ControlItem*> list = ui->ctrl_itemContents->findChildren<ControlItem*>(QString(), Qt::FindDirectChildrenOnly);
+    for(ControlItem *c : list)
+    {
+        if(c->isBindingEnabled() && c->bindRule() == frame.ruleName && c->bindDirection() != "tx")
+        {
+            for(const QString &field : c->bindFields())
+            {
+                if(frame.fields.contains(field))
+                {
+                    c->applyRxValue(frame.fields.value(field));
+                    break;
+                }
+            }
+        }
+    }
 }
 
 void CtrlTab::onCtrlItemDestroyed()
@@ -82,39 +144,6 @@ void CtrlTab::on_ctrl_clearButton_clicked()
 // remember to change addCtrlItem() if related code is changed
 void CtrlTab::on_ctrl_importButton_clicked()
 {
-#ifdef Q_OS_ANDROID
-    if(ui->ctrl_importButton->text() == tr("Import"))
-    {
-        ui->ctrl_dataEdit->setReadOnly(false);
-        ui->ctrl_dataEdit->setPlainText("# " + tr("Paste the exported data in the box."));
-        ui->ctrl_dataEdit->appendPlainText(""); // new line;
-        ui->ctrl_itemArea->setVisible(false);
-        ui->ctrl_dataEdit->setVisible(true);
-        ui->ctrl_importButton->setText(tr("Done"));
-        // on PC, the file dialog is a modal dialog so the user can't edit the page when importing/exporting
-        // on Android, the editing function should be disabled when importing/exporting
-        ui->ctrl_clearButton->setEnabled(false);
-        ui->ctrl_exportButton->setEnabled(false);
-        ui->ctrl_addCMDButton->setEnabled(false);
-        ui->ctrl_addSliderButton->setEnabled(false);
-        ui->ctrl_addCheckBoxButton->setEnabled(false);
-        ui->ctrl_addSpinBoxButton->setEnabled(false);
-    }
-    else
-    {
-        loadCtrlPanel(ui->ctrl_dataEdit->toPlainText());
-        ui->ctrl_dataEdit->clear();
-        ui->ctrl_itemArea->setVisible(true);
-        ui->ctrl_dataEdit->setVisible(false);
-        ui->ctrl_importButton->setText(tr("Import"));
-        ui->ctrl_clearButton->setEnabled(true);
-        ui->ctrl_exportButton->setEnabled(true);
-        ui->ctrl_addCMDButton->setEnabled(true);
-        ui->ctrl_addSliderButton->setEnabled(true);
-        ui->ctrl_addCheckBoxButton->setEnabled(true);
-        ui->ctrl_addSpinBoxButton->setEnabled(true);
-    }
-#else
     bool flag = true;
     QString fileName;
     fileName = QFileDialog::getOpenFileName(this, tr("Import Control Panel"), QString(), tr("Config files") + " (*.json);;" + tr("All files") + " (*.*)");
@@ -125,7 +154,6 @@ void CtrlTab::on_ctrl_importButton_clicked()
     loadCtrlPanel(QString::fromUtf8(file.readAll()));
     file.close();
     QMessageBox::information(this, tr("Info"), flag ? tr("Successed!") : tr("Failed!"));
-#endif
 }
 
 void CtrlTab::loadCtrlPanel(const QString& data)
@@ -137,62 +165,17 @@ void CtrlTab::loadCtrlPanel(const QString& data)
     for(auto it = dataArray.begin(); it != dataArray.end(); ++it)
     {
         ControlItem* c = new ControlItem();
-        connect(c, &ControlItem::send, this, &CtrlTab::send);
-        connect(c, &ControlItem::destroyed, this, &CtrlTab::onCtrlItemDestroyed);
-        connect(this, &CtrlTab::newDataCodec, c, &ControlItem::setDataCodec);
         c->setDataCodec(dataCodec);
         p->insertWidget(ctrlItemCount++, c);
-        if(!c->load(it->toObject()))
+        if(c->load(it->toObject()))
+            bindControlItem(c);
+        else
             c->deleteLater();
     }
 }
 
 void CtrlTab::on_ctrl_exportButton_clicked()
 {
-#ifdef Q_OS_ANDROID
-    if(ui->ctrl_exportButton->text() == tr("Export"))
-    {
-        if(ctrlItemCount == 0)
-        {
-            QMessageBox::information(this, tr("Info"), tr("Please add item first"));
-            return;
-        }
-        ui->ctrl_dataEdit->setReadOnly(true);
-        ui->ctrl_dataEdit->setPlainText("# " + tr("Copy all text in this box and save it to somewhere."));
-        ui->ctrl_dataEdit->appendPlainText("# " + tr("To import, click the Import button, then paste the text back."));
-        const QList<ControlItem*> list = ui->ctrl_itemContents->findChildren<ControlItem*>(QString(), Qt::FindDirectChildrenOnly);
-        QJsonArray dataArray;
-        for(auto it = list.begin(); it != list.end(); ++it)
-            dataArray.append((*it)->save());
-        QJsonDocument jsonData;
-        jsonData.setArray(dataArray);
-        ui->ctrl_dataEdit->appendPlainText(QString::fromUtf8(jsonData.toJson(QJsonDocument::Compact)));
-        QApplication::clipboard()->setText(ui->ctrl_dataEdit->toPlainText());
-        ui->ctrl_itemArea->setVisible(false);
-        ui->ctrl_dataEdit->setVisible(true);
-        ui->ctrl_exportButton->setText(tr("Done"));
-        Util::showToast(tr("Copied to clipboard"));
-        ui->ctrl_clearButton->setEnabled(false);
-        ui->ctrl_importButton->setEnabled(false);
-        ui->ctrl_addCMDButton->setEnabled(false);
-        ui->ctrl_addSliderButton->setEnabled(false);
-        ui->ctrl_addCheckBoxButton->setEnabled(false);
-        ui->ctrl_addSpinBoxButton->setEnabled(false);
-    }
-    else
-    {
-        ui->ctrl_dataEdit->clear();
-        ui->ctrl_itemArea->setVisible(true);
-        ui->ctrl_dataEdit->setVisible(false);
-        ui->ctrl_exportButton->setText(tr("Export"));
-        ui->ctrl_clearButton->setEnabled(true);
-        ui->ctrl_importButton->setEnabled(true);
-        ui->ctrl_addCMDButton->setEnabled(true);
-        ui->ctrl_addSliderButton->setEnabled(true);
-        ui->ctrl_addCheckBoxButton->setEnabled(true);
-        ui->ctrl_addSpinBoxButton->setEnabled(true);
-    }
-#else
     if(ctrlItemCount == 0)
     {
         QMessageBox::information(this, tr("Info"), tr("Please add item first"));
@@ -214,7 +197,6 @@ void CtrlTab::on_ctrl_exportButton_clicked()
     flag &= file.write(jsonData.toJson()) != -1;
     file.close();
     QMessageBox::information(this, tr("Info"), flag ? tr("Successed!") : tr("Failed!"));
-#endif
 }
 
 void CtrlTab::dragEnterEvent(QDragEnterEvent *event)

@@ -1,23 +1,26 @@
-﻿#ifndef DATATAB_H
+#ifndef DATATAB_H
 #define DATATAB_H
 
 #include <QWidget>
 #include <QScrollBar>
 #include <QTextDecoder>
 
-#ifdef Q_OS_ANDROID
-#include <QAndroidJniEnvironment>
-#include <QAndroidJniObject>
-#endif
 
 #include "mysettings.h"
 #include "connection.h"
 #include "metadata.h"
+#include "protocol.h"
+#include <QHash>
+#include <QStringList>
 
 namespace Ui
 {
 class DataTab;
 }
+class QTableWidget;
+class QTableWidgetItem;
+class QTabWidget;
+class QTimer;
 
 class DataTab : public QWidget
 {
@@ -29,9 +32,16 @@ public:
 
     void appendSendedData(const QByteArray &data);
     void appendReceivedData(const QByteArray &data, const QVector<Metadata>& metadata);
+    void queueReceivedData(const QByteArray &data, const QVector<Metadata>& metadata);
+    void flushPendingReceivedData();
+    void clearPendingReceivedData();
     void syncReceivedEditWithData();
     void syncSendedEditWithData();
     void setConnection(Connection* conn);
+    void refreshLogColors();
+    void appendCanFrame(const CanFrame &frame, bool sent);
+    void clearCanLog();
+    void clearCanTables();
 
     void setRepeat(bool state);
     bool getRxRealtimeState();
@@ -43,37 +53,31 @@ public slots:
     void onRecordDataChanged(bool enabled);
     void onClearBehaviorChanged(bool clearBoth);
     void onRxClearSignalReceived();
-protected:
-    bool eventFilter(QObject *watched, QEvent *event) override;
-    void showEvent(QShowEvent *ev) override;
 
 private slots:
     void saveDataPreference();
     void on_data_encodingSetButton_clicked();
     void on_sendButton_clicked();
-    void on_sendedHexBox_stateChanged(int arg1);
     void on_receivedHexBox_stateChanged(int arg1);
     void on_receivedClearButton_clicked();
-    void on_sendedClearButton_clicked();
     void on_sendEdit_textChanged(const QString &arg1);
     void on_data_repeatCheckBox_stateChanged(int arg1);
     void on_receivedCopyButton_clicked();
-    void on_sendedCopyButton_clicked();
     void on_receivedExportButton_clicked();
-    void on_sendedExportButton_clicked();
     void on_data_suffixTypeBox_currentIndexChanged(int index);
     void on_receivedUpdateButton_clicked();
     void on_data_flowDTRBox_clicked(bool checked);
     void on_data_flowRTSBox_clicked(bool checked);
     void on_data_unescapeBox_stateChanged(int arg1);
 
-    void on_sendedEdit_selectionChanged();
-
-    void on_receivedEdit_selectionChanged();
+    void onLogSelectionChanged();
 
     void on_sendedEnableBox_stateChanged(int arg1);
+    void onCanTxContextMenu(const QPoint &pos);
 
     void on_receivedTimestampBox_stateChanged(int arg1);
+    void on_receivedRealtimeBox_stateChanged(int arg1);
+    void onCanTxItemChanged(QTableWidgetItem *item);
 
     void recordDataToBeSent();
 private:
@@ -102,14 +106,56 @@ private:
 
     bool acceptClearSignal = false;
 
+    struct LogEntry
+    {
+        bool sent = false;
+        qint64 timestamp = 0;
+        QByteArray raw;
+        QString text;
+    };
+    QVector<LogEntry> m_logEntries;
+    QByteArray m_pendingRx;
+    QVector<Metadata> m_pendingRxMetadata;
+    QColor m_lastDataColor, m_lastSentArrow, m_lastRecvArrow, m_lastSentTs, m_lastRecvTs;
+
+    QColor logSendColor() const;
+    QColor logReceiveColor() const;
+    QColor logDataColor() const;
+    QColor logArrowColor(bool sent) const;
+    QColor logTimestampColor(bool sent) const;
+    QString logBody(const LogEntry &entry) const;
+    void appendLogEntryVisual(const LogEntry &entry, bool forceNewLine = false);
+    void appendLogToDocument(bool sent, qint64 timestamp, bool withTimestamp, const QString &text, bool forceNewLine);
+    void appendLogEntry(const LogEntry &entry, bool forceNewLine = false);
+    void rebuildLog();
+    void clearLogDirection(bool sent);
+    QString logTextForDirection(bool sent) const;
+
+    QHash<quint64, int> m_canRxRows, m_canTxRows;
+    QHash<quint64, qint64> m_canRxLastMs, m_canTxLastMs;
+    QVector<CanFrame> m_canTxFrames;
+    QStringList m_canTxComments;
+    bool m_updatingCanTx = false;
+    bool editCanFrameDialog(CanFrame *frame, QString *comment, bool addMode);
+    void updateCanTxRow(int row);
+    void sendCanTxRow(int row);
+    void deleteCanTxRow(int row);
+    void rebuildCanTxRows();
+    int canTxPeriodMs(int row) const;
+    bool canTxIsCyclic(int row) const;
+    void applyCanTxTrigger(int row, bool cyclic);
+    void updateCanTxTimerState();
+    void onCanTxTimer();
+    QTimer *m_canTxTimer = nullptr;
+    QHash<quint64, qint64> m_canTxNextDue;
+    void appendCanRow(QTableWidget *table, QHash<quint64, int> &rows, QHash<quint64, qint64> &lastMs, const CanFrame &frame, bool sent);
+    void appendCanTraceRow(const CanFrame &frame, bool sent);
+    QTabWidget *m_canModeTabs = nullptr;
+    QTableWidget *m_canTraceTable = nullptr;
     void loadPreference();
     void showUpTabHelper(int tabID);
-    inline QString stringWithTimestamp(const QString& str, qint64 timestamp);
+    inline QString stringWithTimestamp(const QString& str, qint64 timestamp) const;
 
-#ifdef Q_OS_ANDROID
-    static DataTab* m_currInstance;
-    static void onSharedTextReceived(JNIEnv *env, jobject thiz, jstring text);
-#endif
     void clearRxData();
 signals:
     void send(const QByteArray& data);
@@ -118,6 +164,7 @@ signals:
     void updateRxTxLen(bool updateRx, bool updateTx);
     void clearSendedData();
     void clearReceivedData();
+    void canFrameSendRequest(const CanFrame &frame);
     void clearGraph();
     void setTxDataRecording(bool enabled);
     void showUpTab(int tabID);

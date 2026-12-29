@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <ui version="4.0">
  <class>DataTab</class>
  <widget class="QWidget" name="DataTab">
@@ -12,132 +12,46 @@
   </property>
   <layout class="QVBoxLayout" name="verticalLayout">
    <property name="leftMargin">
-    <number>5</number>
+    <number>10</number>
    </property>
    <property name="topMargin">
-    <number>5</number>
+    <number>10</number>
    </property>
    <property name="rightMargin">
-    <number>5</number>
+    <number>10</number>
    </property>
    <property name="bottomMargin">
-    <number>5</number>
+    <number>10</number>
    </property>
-   <item>
-    <widget class="QSplitter" name="dataTabSplitter">
-     <property name="styleSheet">
-      <string notr="true">QSplitter::handle {background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-  stop:0 rgba(255, 255, 255, 0), 
-  stop:0.25 rgba(255, 255, 255, 0), 
-  stop:0.26 dimgray, stop:0.35 dimgray,
-  stop:0.36 white, stop:0.45 white,
-  stop:0.46 rgba(255, 255, 255, 0),
-  stop:0.54 rgba(255, 255, 255, 0),
-  stop:0.55 white, stop:0.64 white,
-  stop:0.65 dimgray, stop:0.74 dimgray,
-  stop:0.75 rgba(255, 255, 255, 0), 
-  stop:1 rgba(255, 255, 255, 0));
-margin-left:3em;
-margin-right:3em;
-}</string>
-     </property>
-     <property name="orientation">
-      <enum>Qt::Vertical</enum>
-     </property>
-     <property name="handleWidth">
-      <number>10</number>
-     </property>
-     <widget class="QWidget" name="verticalLayoutWidget">
-      <layout class="QVBoxLayout" name="verticalLayout_2">
-       <item>
-        <layout class="QHBoxLayout" name="horizontalLayout_4">
-         <item>
-          <widget class="QLabel" name="label_3">
-           <property name="text">
-            <string>Received:</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QCheckBox" name="receivedHexBox"/>
-         </item>
-         <item>
-          <widget class="QLabel" name="label">
-           <property name="text">
-            <string>Hex</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QCheckBox" name="receivedLatestBox"/>
-         </item>
-         <item>
-          <widget class="QLabel" name="label_2">
-           <property name="text">
-            <string>Show latest</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QCheckBox" name="receivedTimestampBox"/>
-         </item>
-         <item>
-          <widget class="QLabel" name="label_10">
-           <property name="text">
-            <string>Timestamp</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <spacer name="horizontalSpacer_2">
-           <property name="orientation">
-            <enum>Qt::Horizontal</enum>
-           </property>
-           <property name="sizeHint" stdset="0">
-            <size>
-             <width>40</width>
-             <height>20</height>
-            </size>
-           </property>
-          </spacer>
-         </item>
-         <item>
-          <widget class="QCheckBox" name="receivedRealtimeBox">
+   <item><widget class="QFrame" name="dataDisplayCard"><property name="frameShape"><enum>QFrame::NoFrame</enum></property><layout class="QVBoxLayout" name="dataDisplayCardLayout"><property name="leftMargin"><number>12</number></property><property name="topMargin"><number>10</number></property><property name="rightMargin"><number>12</number></property><property name="bottomMargin"><number>12</number></property><property name="spacing"><number>8</number></property><item><widget class="QWidget" name="dataToolbarWidget"><layout class="QVBoxLayout" name="dataToolbarOuter"><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property><property name="spacing"><number>0</number></property><item><layout class="QHBoxLayout" name="dataToolbarLayout"><property name="spacing"><number>8</number></property><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property><item><widget class="QCheckBox" name="receivedHexBox"><property name="text"><string>Hex</string></property></widget>
+         </item><item><widget class="QCheckBox" name="receivedLatestBox"><property name="text"><string>Show latest</string></property></widget>
+         </item><item><widget class="QCheckBox" name="receivedTimestampBox"><property name="text"><string>Timestamp</string></property></widget>
+         </item><item><widget class="QCheckBox" name="receivedRealtimeBox">
            <property name="checked">
             <bool>true</bool>
            </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QLabel" name="label_5">
-           <property name="text">
-            <string>Realtime</string>
+          <property name="text"><string>Realtime</string></property></widget>
+         </item><item><widget class="QCheckBox" name="sendedEnableBox">
+           <property name="checked">
+            <bool>true</bool>
            </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QPushButton" name="receivedUpdateButton">
+          <property name="text"><string>Enable echo</string></property></widget>
+         </item><item><spacer name="dataToolbarSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>0</width><height>0</height></size></property></spacer></item><item><widget class="QPushButton" name="receivedUpdateButton">
            <property name="text">
             <string>Update</string>
            </property>
           </widget>
-         </item>
-         <item>
-          <widget class="QPushButton" name="receivedExportButton">
+         </item><item><widget class="QPushButton" name="receivedExportButton">
            <property name="text">
             <string>Export</string>
            </property>
           </widget>
-         </item>
-         <item>
-          <widget class="QPushButton" name="receivedCopyButton">
+         </item><item><widget class="QPushButton" name="receivedCopyButton">
            <property name="text">
             <string>Copy All</string>
            </property>
           </widget>
-         </item>
-         <item>
-          <widget class="QPushButton" name="receivedClearButton">
+         </item><item><widget class="QPushButton" name="receivedClearButton">
            <property name="sizePolicy">
             <sizepolicy hsizetype="Minimum" vsizetype="Minimum">
              <horstretch>0</horstretch>
@@ -148,135 +62,7 @@ margin-right:3em;
             <string>Clear</string>
            </property>
           </widget>
-         </item>
-        </layout>
-       </item>
-       <item>
-        <widget class="QPlainTextEdit" name="receivedEdit">
-         <property name="sizePolicy">
-          <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
-           <horstretch>0</horstretch>
-           <verstretch>2</verstretch>
-          </sizepolicy>
-         </property>
-         <property name="verticalScrollBarPolicy">
-          <enum>Qt::ScrollBarAlwaysOn</enum>
-         </property>
-         <property name="undoRedoEnabled">
-          <bool>false</bool>
-         </property>
-         <property name="readOnly">
-          <bool>true</bool>
-         </property>
-        </widget>
-       </item>
-      </layout>
-     </widget>
-     <widget class="QWidget" name="verticalLayoutWidget_2">
-      <layout class="QVBoxLayout" name="verticalLayout_3">
-       <item>
-        <layout class="QHBoxLayout" name="horizontalLayout_5">
-         <item>
-          <widget class="QLabel" name="label_4">
-           <property name="text">
-            <string>Sended:</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QCheckBox" name="sendedHexBox"/>
-         </item>
-         <item>
-          <widget class="QLabel" name="label_6">
-           <property name="text">
-            <string>Hex</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <spacer name="horizontalSpacer_3">
-           <property name="orientation">
-            <enum>Qt::Horizontal</enum>
-           </property>
-           <property name="sizeType">
-            <enum>QSizePolicy::Expanding</enum>
-           </property>
-           <property name="sizeHint" stdset="0">
-            <size>
-             <width>40</width>
-             <height>20</height>
-            </size>
-           </property>
-          </spacer>
-         </item>
-         <item>
-          <widget class="QCheckBox" name="sendedEnableBox">
-           <property name="checked">
-            <bool>true</bool>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QLabel" name="label_8">
-           <property name="text">
-            <string>Enable echo</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QPushButton" name="sendedExportButton">
-           <property name="text">
-            <string>Export</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QPushButton" name="sendedCopyButton">
-           <property name="text">
-            <string>Copy All</string>
-           </property>
-          </widget>
-         </item>
-         <item>
-          <widget class="QPushButton" name="sendedClearButton">
-           <property name="sizePolicy">
-            <sizepolicy hsizetype="Minimum" vsizetype="Minimum">
-             <horstretch>0</horstretch>
-             <verstretch>0</verstretch>
-            </sizepolicy>
-           </property>
-           <property name="text">
-            <string>Clear</string>
-           </property>
-          </widget>
-         </item>
-        </layout>
-       </item>
-       <item>
-        <widget class="QPlainTextEdit" name="sendedEdit">
-         <property name="sizePolicy">
-          <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
-           <horstretch>0</horstretch>
-           <verstretch>1</verstretch>
-          </sizepolicy>
-         </property>
-         <property name="verticalScrollBarPolicy">
-          <enum>Qt::ScrollBarAlwaysOn</enum>
-         </property>
-         <property name="undoRedoEnabled">
-          <bool>false</bool>
-         </property>
-         <property name="readOnly">
-          <bool>true</bool>
-         </property>
-        </widget>
-       </item>
-      </layout>
-     </widget>
-    </widget>
-   </item>
-   <item>
-    <layout class="QHBoxLayout" name="horizontalLayout_3">
+         </item></layout></item></layout></widget></item><item><widget class="QStackedWidget" name="dataStack"><property name="sizePolicy"><sizepolicy hsizetype="Expanding" vsizetype="Expanding" /></property><widget class="QWidget" name="logPage"><layout class="QVBoxLayout" name="logPageLayout"><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property><item><widget class="QTextEdit" name="logEdit"><property name="verticalScrollBarPolicy"><enum>Qt::ScrollBarAlwaysOn</enum></property><property name="undoRedoEnabled"><bool>false</bool></property><property name="readOnly"><bool>true</bool></property></widget></item></layout></widget><widget class="QWidget" name="canViewPage"><layout class="QVBoxLayout" name="canViewLayout"><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property><property name="spacing"><number>6</number></property><item><widget class="QSplitter" name="canSplitter"><property name="orientation"><enum>Qt::Vertical</enum></property><property name="childrenCollapsible"><bool>false</bool></property><property name="handleWidth"><number>8</number></property><widget class="QWidget" name="canRxPanel"><layout class="QVBoxLayout" name="canRxPanelLayout"><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property><property name="spacing"><number>4</number></property><item><widget class="QLabel" name="canRxTitle"><property name="text"><string>Receive</string></property></widget></item><item><widget class="QTableWidget" name="canRxTable"><property name="editTriggers"><set>QAbstractItemView::NoEditTriggers</set></property><property name="selectionBehavior"><enum>QAbstractItemView::SelectRows</enum></property><property name="selectionMode"><enum>QAbstractItemView::SingleSelection</enum></property><property name="alternatingRowColors"><bool>false</bool></property><column><property name="text"><string>CAN-ID</string></property></column><column><property name="text"><string>Type</string></property></column><column><property name="text"><string>Length</string></property></column><column><property name="text"><string>Data</string></property></column><column><property name="text"><string>Cycle Time</string></property></column><column><property name="text"><string>Count</string></property></column></widget></item></layout></widget><widget class="QWidget" name="canTxPanel"><layout class="QVBoxLayout" name="canTxPanelLayout"><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property><property name="spacing"><number>4</number></property><item><widget class="QLabel" name="canTxTitle"><property name="text"><string>Transmit</string></property></widget></item><item><widget class="QTableWidget" name="canTxTable"><property name="editTriggers"><set>QAbstractItemView::NoEditTriggers</set></property><property name="selectionBehavior"><enum>QAbstractItemView::SelectRows</enum></property><property name="selectionMode"><enum>QAbstractItemView::SingleSelection</enum></property><property name="alternatingRowColors"><bool>false</bool></property><column><property name="text"><string>CAN-ID</string></property></column><column><property name="text"><string>Type</string></property></column><column><property name="text"><string>Length</string></property></column><column><property name="text"><string>Data</string></property></column><column><property name="text"><string>Cycle Time</string></property></column><column><property name="text"><string>Count</string></property></column><column><property name="text"><string>Trigger</string></property></column><column><property name="text"><string>Comment</string></property></column></widget></item></layout></widget></widget></item></layout></widget></widget></item></layout></widget></item><item><widget class="QWidget" name="sendInputWidget"><layout class="QVBoxLayout" name="sendInputOuter"><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property><property name="spacing"><number>0</number></property><item><layout class="QHBoxLayout" name="horizontalLayout_3">
      <item>
       <widget class="QLineEdit" name="sendEdit">
        <property name="maxLength">
@@ -295,34 +81,26 @@ margin-right:3em;
       </widget>
      </item>
     </layout>
-   </item>
-   <item>
-    <layout class="QHBoxLayout" name="horizontalLayout_7">
+   </item></layout></widget></item><item><widget class="QWidget" name="dataOptionsWidget"><layout class="QVBoxLayout" name="dataOptionsOuter"><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property><property name="spacing"><number>0</number></property><item><layout class="QHBoxLayout" name="horizontalLayout_7">
      <item>
       <widget class="QGroupBox" name="data_suffixBox">
        <property name="title">
         <string>Suffix</string>
        </property>
-       <property name="checkable">
-        <bool>true</bool>
-       </property>
-       <property name="checked">
-        <bool>false</bool>
-       </property>
        <layout class="QHBoxLayout" name="horizontalLayout_6">
         <property name="leftMargin">
-         <number>2</number>
+         <number>12</number>
         </property>
         <property name="topMargin">
-         <number>2</number>
+         <number>8</number>
         </property>
         <property name="rightMargin">
-         <number>2</number>
+         <number>12</number>
         </property>
         <property name="bottomMargin">
-         <number>2</number>
+         <number>10</number>
         </property>
-        <item>
+        <item><widget class="QCheckBox" name="data_suffixCheckBox"><property name="text"><string /></property></widget></item><item>
          <widget class="QComboBox" name="data_suffixTypeBox">
           <property name="sizeAdjustPolicy">
            <enum>QComboBox::AdjustToContents</enum>
@@ -388,19 +166,19 @@ margin-right:3em;
        </property>
        <layout class="QHBoxLayout" name="horizontalLayout_8">
         <property name="leftMargin">
-         <number>2</number>
+         <number>12</number>
         </property>
         <property name="topMargin">
-         <number>2</number>
+         <number>8</number>
         </property>
         <property name="rightMargin">
-         <number>2</number>
+         <number>12</number>
         </property>
         <property name="bottomMargin">
-         <number>2</number>
+         <number>10</number>
         </property>
         <item>
-         <widget class="QCheckBox" name="data_repeatCheckBox"/>
+         <widget class="QCheckBox" name="data_repeatCheckBox" />
         </item>
         <item>
          <widget class="QLabel" name="label_7">
@@ -410,7 +188,7 @@ margin-right:3em;
          </widget>
         </item>
         <item>
-         <widget class="QLineEdit" name="repeatDelayEdit"/>
+         <widget class="QLineEdit" name="repeatDelayEdit" />
         </item>
         <item>
          <widget class="QLabel" name="data_repeatLabel">
@@ -442,16 +220,16 @@ margin-right:3em;
        </property>
        <layout class="QHBoxLayout" name="horizontalLayout">
         <property name="leftMargin">
-         <number>2</number>
+         <number>12</number>
         </property>
         <property name="topMargin">
-         <number>2</number>
+         <number>8</number>
         </property>
         <property name="rightMargin">
-         <number>2</number>
+         <number>12</number>
         </property>
         <property name="bottomMargin">
-         <number>2</number>
+         <number>10</number>
         </property>
         <item>
          <widget class="QCheckBox" name="data_flowDTRBox">
@@ -490,16 +268,16 @@ margin-right:3em;
        </property>
        <layout class="QHBoxLayout" name="horizontalLayout_2">
         <property name="leftMargin">
-         <number>2</number>
+         <number>12</number>
         </property>
         <property name="topMargin">
-         <number>2</number>
+         <number>8</number>
         </property>
         <property name="rightMargin">
-         <number>2</number>
+         <number>12</number>
         </property>
         <property name="bottomMargin">
-         <number>2</number>
+         <number>10</number>
         </property>
         <item>
          <widget class="QComboBox" name="data_encodingNameBox">
@@ -585,7 +363,7 @@ margin-right:3em;
          </widget>
         </item>
         <item>
-         <widget class="QCheckBox" name="data_unescapeBox"/>
+         <widget class="QCheckBox" name="data_unescapeBox" />
         </item>
         <item>
          <widget class="QLabel" name="label_9">
@@ -597,10 +375,9 @@ margin-right:3em;
        </layout>
       </widget>
      </item>
-    </layout>
-   </item>
-  </layout>
+    <property name="spacing"><number>10</number></property></layout>
+   </item></layout></widget></item></layout>
  </widget>
- <resources/>
- <connections/>
+ <resources />
+ <connections />
 </ui>

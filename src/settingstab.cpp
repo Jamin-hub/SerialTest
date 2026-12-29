@@ -1,6 +1,7 @@
 #include "settingstab.h"
 #include "ui_settingstab.h"
 #include "devicetab.h"
+#include "miuixstyle.h"
 
 #include <QMessageBox>
 #include <QStandardPaths>
@@ -8,9 +9,9 @@
 #include <QDebug>
 #include <QFileDialog>
 #include <QScroller>
-#ifdef Q_OS_ANDROID
-#include <QtAndroid>
-#endif
+#include <QColorDialog>
+#include <QHBoxLayout>
+#include <QLabel>
 
 SettingsTab::SettingsTab(QWidget *parent) :
     QWidget(parent),
@@ -18,32 +19,36 @@ SettingsTab::SettingsTab(QWidget *parent) :
 {
     ui->setupUi(this);
 
-#ifdef Q_OS_ANDROID
-    ui->opacityWidget->hide();
-    ui->Conf_createInCWDButton->hide();
-    ui->Conf_createInConfDirButton->hide();
-    ui->Conf_tipsEdit->hide();
-#else
-    ui->Android_fullScreenBox->hide();
-    ui->Android_forceLandscapeBox->hide();
-    ui->Android_dockBox->hide();
-    ui->Android_HWSerialBox->hide();
     connect(ui->Opacity_slider, &QSlider::valueChanged, ui->Opacity_Box, &QSpinBox::setValue);
-#endif
 
     ui->Lang_nameBox->addItem(tr("(System)"), "(sys)");
     ui->Lang_nameBox->addItem(tr("Simplified Chinese"), "zh_CN");
-    ui->Lang_nameBox->addItem(tr("Traditional Chinese"), "zh_TW");
     ui->Lang_nameBox->addItem(tr("English"), "en");
-    ui->Lang_nameBox->addItem(tr("Norwegian"), "nb_NO");
-    ui->Lang_nameBox->addItem(tr("(External File)"), "(ext)");
 
-    ui->Theme_nameBox->addItem(tr("(None)"), "(none)");
-    ui->Theme_nameBox->addItem(tr("Dark"), "qdss_dark");
-    ui->Theme_nameBox->addItem(tr("Light"), "qdss_light");
+    ui->Theme_nameBox->addItem(tr("Miuix Light"), "miuix_light");
+    ui->Theme_nameBox->addItem(tr("Miuix Dark"), "miuix_dark");
 
     // APP_VERSION is defined in the .pro file
     ui->versionLabel->setText(APP_VERSION);
+
+    ui->Accent_swatchButton->setToolTip(tr("Accent Color"));
+    m_accentColor = MiuixStyle::defaultAccent(false);
+    // Material 3 Expressive style palette preview (5 coordinated roles).
+    QWidget *paletteWidget = new QWidget(this);
+    QHBoxLayout *paletteLayout = new QHBoxLayout(paletteWidget);
+    paletteLayout->setContentsMargins(0, 0, 0, 0);
+    paletteLayout->setSpacing(4);
+    for(int i = 0; i < 5; ++i)
+    {
+        QLabel *swatch = new QLabel(paletteWidget);
+        swatch->setFixedSize(22, 18);
+        swatch->setToolTip(tr("Material palette color %1").arg(i + 1));
+        paletteLayout->addWidget(swatch);
+        m_schemeSwatches.append(swatch);
+    }
+    ui->accentLayout->insertWidget(ui->accentLayout->count() - 1, paletteWidget);
+    ui->accentLayout->insertSpacing(ui->accentLayout->count() - 1, 8);
+    updateAccentUi(m_accentColor);
 }
 
 SettingsTab::~SettingsTab()
@@ -66,7 +71,7 @@ void SettingsTab::on_Font_setButton_clicked()
     QFont font = ui->Font_nameBox->currentFont();
     font.setPointSize(ui->Font_sizeBox->value());
     QApplication::setFont(font, "QWidget");
-    // QApplication::setFont(font) doesn't work fine on android
+    // Apply the configured font to all widgets
 
     m_settings->beginGroup("SerialTest");
     m_settings->setValue("Font_Name", ui->Font_nameBox->currentFont().family());
@@ -92,11 +97,7 @@ void SettingsTab::initSettings()
     loadPreference();
 
     // xxx_setButton will handle the preference itself.
-    connect(ui->Android_fullScreenBox, &QCheckBox::clicked, this, &SettingsTab::savePreference);
-    connect(ui->Android_forceLandscapeBox, &QCheckBox::clicked, this, &SettingsTab::savePreference);
-    connect(ui->Android_dockBox, &QCheckBox::clicked, this, &SettingsTab::savePreference);
     connect(ui->General_touchScrollBox, &QCheckBox::clicked, this, &SettingsTab::savePreference);
-    // Android_HWSerialBox will handle the preference itself.
     connect(ui->Opacity_Box, QOverload<int>::of(&QSpinBox::valueChanged), this, &SettingsTab::savePreference);
     connect(ui->Data_recordDataBox, &QCheckBox::clicked, this, &SettingsTab::savePreference);
     connect(ui->Data_mergeTimestampBox, &QCheckBox::clicked, this, &SettingsTab::savePreference);
@@ -120,7 +121,7 @@ void SettingsTab::on_Conf_createInConfDirButton_clicked()
 void SettingsTab::createConfFile(const QString& path, bool overwrite)
 {
     QString absolutePath = QDir(path).absolutePath();
-    QFile file(path); // don't use absolutePath there(for Android)
+    QFile file(path);
     if(file.exists() && !overwrite)
     {
         QMessageBox::information(this, tr("Create"), tr("The file already exists at") + "\n" + absolutePath);
@@ -152,18 +153,15 @@ void SettingsTab::on_DataFont_setButton_clicked()
 {
     QFont font = ui->DataFont_nameBox->currentFont();
     font.setPointSize(ui->DataFont_sizeBox->value());
+    // Data font applies to the log view (QTextEdit) as well as plain text
+    // fields such as the CAN FD bit timing editor.
     QApplication::setFont(font, "QPlainTextEdit");
+    QApplication::setFont(font, "QTextEdit");
 
     m_settings->beginGroup("SerialTest");
     m_settings->setValue("DataFont_Name", ui->DataFont_nameBox->currentFont().family());
     m_settings->setValue("DataFont_Size", ui->DataFont_sizeBox->value());
     m_settings->endGroup();
-}
-
-
-void SettingsTab::on_Android_fullScreenBox_clicked()
-{
-    emit fullScreenStateChanged(ui->Android_fullScreenBox->isChecked());
 }
 
 
@@ -177,16 +175,9 @@ void SettingsTab::savePreference()
     if(m_settings->group() != "")
         return;
     m_settings->beginGroup("SerialTest");
-#ifdef Q_OS_ANDROID
-    m_settings->setValue("Android_FullScreen", ui->Android_fullScreenBox->isChecked());
-    m_settings->setValue("Android_ForceLandscape", ui->Android_forceLandscapeBox->isChecked());
-    m_settings->setValue("Android_Dock", ui->Android_dockBox->isChecked());
-#else
     m_settings->setValue("Opacity", ui->Opacity_Box->value());
-#endif
     m_settings->setValue("TouchScroll", ui->General_touchScrollBox->isChecked());
     m_settings->endGroup();
-    // Android_HWSerialBox will handle the preference itself.
     m_settings->beginGroup("SerialTest_Data");
     m_settings->setValue("RecordData", ui->Data_recordDataBox->isChecked());
     m_settings->setValue("MergeTimestamp", ui->Data_mergeTimestampBox->isChecked());
@@ -201,45 +192,75 @@ void SettingsTab::loadPreference()
     ui->Conf_maxHistoryBox->setValue(m_settings->value("History_MaxCount", 200).toInt());
     int langId = ui->Lang_nameBox->findData(m_settings->value("Lang_Name", "(sys)").toString());
     ui->Lang_nameBox->setCurrentIndex((langId == -1) ? 0 : langId);
-    ui->Lang_filePathEdit->setText(m_settings->value("Lang_Path", "").toString());
-    ui->Android_fullScreenBox->setChecked(m_settings->value("Android_FullScreen", false).toBool());
-    ui->Android_forceLandscapeBox->setChecked(m_settings->value("Android_ForceLandscape", true).toBool());
-    ui->Android_dockBox->setChecked(m_settings->value("Android_Dock", false).toBool());
     ui->General_touchScrollBox->setChecked(m_settings->value("TouchScroll", true).toBool());
     ui->Opacity_Box->setValue(m_settings->value("Opacity", 100).toInt());
     ui->General_simultaneousClearBox->setChecked(m_settings->value("ClearBothRxDataAndGraph", false).toBool());
-    int themeId = ui->Theme_nameBox->findData(m_settings->value("Theme_Name", "(none)").toString());
+    QString themeName = m_settings->value("Theme_Name", "miuix_light").toString();
+    if(themeName == "qdss_dark")
+        themeName = "miuix_dark";
+    else if(themeName == "qdss_light" || themeName == "(none)")
+        themeName = "miuix_light";
+    int themeId = ui->Theme_nameBox->findData(themeName);
     ui->Theme_nameBox->setCurrentIndex((themeId == -1) ? 0 : themeId);
+    // Restore the original Miuix / Material primary once; custom colors picked
+    // from this point on are still persisted normally.
+    if(!m_settings->value("Accent_MaterialV2", false).toBool())
+    {
+        m_settings->remove("Accent_Color");
+        m_settings->setValue("Accent_MaterialV2", true);
+    }
+    QColor accent(m_settings->value("Accent_Color", "").toString());
+    if(!accent.isValid())
+        accent = defaultAccentForTheme(themeName);
+    m_schemeSeeds.clear();
+    const QStringList savedSeeds = m_settings->value("Accent_Scheme", QStringList()).toStringList();
+    for(const QString &hex : savedSeeds)
+    {
+        QColor c(hex);
+        if(c.isValid())
+            m_schemeSeeds.append(c);
+    }
+    if(m_schemeSeeds.isEmpty() || m_schemeSeeds.first() != accent)
+        m_schemeSeeds.prepend(accent);
+    m_accentColor = accent;
+    updateAccentUi(m_accentColor);
 
     // QApplication::font() might return wrong result
     // If fonts are not specified in config file, don't touch them.
     QString tmpFontName;
     int tmpFontSize;
     bool fontValid = false, dataFontValid = false;
-    tmpFontName = m_settings->value("Font_Name", "").toString();
-    tmpFontSize = m_settings->value("Font_Size", -1).toInt();
+    // Default UI font: Microsoft YaHei; default data/log font: Consolas.
+    const QString savedFontName = m_settings->value("Font_Name", "").toString();
+    const QString savedDataFontName = m_settings->value("DataFont_Name", "").toString();
+    tmpFontName = m_settings->value("Font_Name", "Microsoft YaHei").toString();
+    tmpFontSize = m_settings->value("Font_Size", 9).toInt();
+    if(tmpFontName == "Microsoft YaHei UI") // legacy default from earlier builds
+        tmpFontName = "Microsoft YaHei";
     if(!tmpFontName.isEmpty() && tmpFontSize != -1 && tmpFontName == QFont(tmpFontName).family())
     {
         ui->Font_nameBox->setCurrentFont(QFont(tmpFontName));
         ui->Font_sizeBox->setValue(tmpFontSize);
         fontValid = true;
     }
-    tmpFontName = m_settings->value("DataFont_Name", "").toString();
-    tmpFontSize = m_settings->value("DataFont_Size", -1).toInt();
+    tmpFontName = m_settings->value("DataFont_Name", "Consolas").toString();
+    tmpFontSize = m_settings->value("DataFont_Size", 9).toInt();
+    if(tmpFontName == "Microsoft YaHei UI" || tmpFontName == "Microsoft YaHei")
+        tmpFontName = "Consolas"; // legacy default from earlier builds
     if(!tmpFontName.isEmpty() && tmpFontSize != -1 && tmpFontName == QFont(tmpFontName).family())
     {
         ui->DataFont_nameBox->setCurrentFont(QFont(tmpFontName));
         ui->DataFont_sizeBox->setValue(tmpFontSize);
         dataFontValid = true;
     }
+    // Persist the defaults once so the fields show the effective fonts.
+    if(savedFontName.isEmpty())
+        m_settings->setValue("Font_Name", ui->Font_nameBox->currentFont().family());
+    if(savedDataFontName.isEmpty())
+        m_settings->setValue("DataFont_Name", "Consolas");
 
     m_settings->endGroup();
 
-    m_settings->beginGroup("SerialTest_Connect");
-#ifdef Q_OS_ANDROID
-    ui->Android_HWSerialBox->setChecked(m_settings->value("Android_HWSerial", false).toBool());
-#endif
-    m_settings->endGroup();
     m_settings->beginGroup("SerialTest_Data");
     ui->Data_recordDataBox->setChecked(m_settings->value("RecordData", false).toBool());
     ui->Data_mergeTimestampBox->setChecked(m_settings->value("MergeTimestamp", true).toBool());
@@ -247,14 +268,7 @@ void SettingsTab::loadPreference()
     m_settings->endGroup();
 
     // Language is applied in main.cpp, not there.
-    on_Lang_nameBox_currentIndexChanged(ui->Lang_nameBox->currentIndex());
-#ifdef Q_OS_ANDROID
-    on_Android_fullScreenBox_clicked();
-    on_Android_forceLandscapeBox_clicked();
-    // Android_dockBox only affect the config file
-#else
     on_Opacity_Box_valueChanged(ui->Opacity_Box->value());
-#endif
     on_General_touchScrollBox_clicked();
     on_Theme_setButton_clicked();
     on_Data_recordDataBox_clicked();
@@ -266,39 +280,16 @@ void SettingsTab::loadPreference()
         on_Font_setButton_clicked();
     if(dataFontValid)
         on_DataFont_setButton_clicked();
+    else
+    {
+        ui->DataFont_nameBox->setCurrentFont(QFont("Consolas"));
+        ui->DataFont_sizeBox->setValue(9);
+        on_DataFont_setButton_clicked();
+    }
     ui->Conf_currPathLabel->setText(m_settings->fileName());
 
 }
 
-#ifdef Q_OS_ANDROID
-
-void SettingsTab::on_Android_forceLandscapeBox_clicked()
-{
-    jint mode;
-    if(ui->Android_forceLandscapeBox->isChecked())
-        mode = QAndroidJniObject::getStaticField<jint>("android/content/pm/ActivityInfo", "SCREEN_ORIENTATION_USER_LANDSCAPE");
-    else
-        mode = QAndroidJniObject::getStaticField<jint>("android/content/pm/ActivityInfo", "SCREEN_ORIENTATION_UNSPECIFIED");
-    QtAndroid::androidActivity().callMethod<void>("setRequestedOrientation", "(I)V", mode);
-}
-
-void SettingsTab::on_Android_HWSerialBox_clicked()
-{
-    // the receiver of updateAvailableDeviceTypes() will read the settings
-    // emit the signal after the setting is stored
-    m_settings->beginGroup("SerialTest_Connect");
-    m_settings->setValue("Android_HWSerial", ui->Android_HWSerialBox->isChecked());
-    m_settings->endGroup();
-    emit updateAvailableDeviceTypes();
-}
-
-#endif
-
-
-void SettingsTab::on_Lang_nameBox_currentIndexChanged(int index)
-{
-    ui->Lang_filePathEdit->setHidden(index != ui->Lang_nameBox->count() - 1);
-}
 
 
 void SettingsTab::on_Conf_setMaxHistoryButton_clicked()
@@ -324,7 +315,6 @@ void SettingsTab::on_Lang_setButton_clicked()
 {
     m_settings->beginGroup("SerialTest");
     m_settings->setValue("Lang_Name", ui->Lang_nameBox->currentData().toString());
-    m_settings->setValue("Lang_Path", ui->Lang_filePathEdit->text());
     m_settings->endGroup();
 }
 
@@ -370,8 +360,107 @@ void SettingsTab::on_Theme_setButton_clicked()
     QString themeName = ui->Theme_nameBox->currentData().toString();
     m_settings->beginGroup("SerialTest");
     m_settings->setValue("Theme_Name", themeName);
+    QString accentHex = m_settings->value("Accent_Color", "").toString();
     m_settings->endGroup();
+    // Without a custom accent, follow the theme default (Miuix light/dark primary).
+    QColor accent(accentHex);
+    if(!accent.isValid())
+        accent = defaultAccentForTheme(themeName);
+    m_schemeSeeds.clear();
+    const QStringList savedSeeds = m_settings->value("Accent_Scheme", QStringList()).toStringList();
+    for(const QString &hex : savedSeeds)
+    {
+        QColor c(hex);
+        if(c.isValid())
+            m_schemeSeeds.append(c);
+    }
+    if(m_schemeSeeds.isEmpty() || m_schemeSeeds.first() != accent)
+        m_schemeSeeds.prepend(accent);
+    m_accentColor = accent;
+    updateAccentUi(m_accentColor);
     emit themeChanged(themeName);
+}
+
+QColor SettingsTab::defaultAccentForTheme(const QString &themeName) const
+{
+    const bool dark = (themeName == "miuix_dark" || themeName == "qdss_dark");
+    return MiuixStyle::defaultAccent(dark);
+}
+
+void SettingsTab::updateAccentUi(const QColor &color)
+{
+    if(!color.isValid())
+        return;
+    const QColor onAccent = MiuixStyle::onPrimaryColor(color);
+    const QString onAccentHex = onAccent.name(QColor::HexRgb);
+    ui->Accent_swatchButton->setStyleSheet(QString(
+        "QPushButton#Accent_swatchButton {"
+        " background-color: %1; color: %2; border: 2px solid rgba(255,255,255,0.88);"
+        " border-radius: 10px; padding: 0; min-height: 0; }"
+        "QPushButton#Accent_swatchButton:hover { border-color: %3; }"
+        "QPushButton#Accent_swatchButton:pressed { border-color: %3; }")
+        .arg(color.name(QColor::HexRgb), onAccentHex, color.name(QColor::HexRgb)));
+    ui->Accent_hexLabel->setText(color.name(QColor::HexRgb).toUpper());
+    ui->Accent_swatchButton->setToolTip(tr("Accent Color") + ": " + color.name(QColor::HexRgb).toUpper());
+    const bool dark = (ui->Theme_nameBox->currentData().toString() == QLatin1String("miuix_dark"));
+    QVector<QColor> seeds = m_schemeSeeds;
+    if(seeds.isEmpty() || seeds.first() != color)
+        seeds.prepend(color);
+    const MiuixStyle::ColorScheme scheme = MiuixStyle::schemeFromSeeds(dark, seeds);
+    const QVector<QColor> roles = {scheme.primary, scheme.secondary, scheme.tertiary,
+                                   scheme.primaryContainer, scheme.tertiaryContainer};
+    const QStringList names = {tr("Primary"), tr("Secondary"), tr("Tertiary"),
+                               tr("Primary Container"), tr("Tertiary Container")};
+    for(int i = 0; i < m_schemeSwatches.size() && i < roles.size(); ++i)
+    {
+        const QString hex = roles.at(i).name(QColor::HexRgb).toUpper();
+        m_schemeSwatches.at(i)->setStyleSheet(
+            QStringLiteral("QLabel { background-color: %1; border: 1px solid rgba(128,128,128,0.35); border-radius: 5px; }").arg(hex));
+        m_schemeSwatches.at(i)->setToolTip(tr("Material 3 Expressive: %1 %2").arg(names.at(i), hex));
+    }
+}
+
+void SettingsTab::applyAccent(const QColor &color, bool persist, const QVector<QColor> &seeds)
+{
+    if(!color.isValid())
+        return;
+    m_accentColor = color;
+    m_schemeSeeds = seeds;
+    if(m_schemeSeeds.isEmpty() || m_schemeSeeds.first() != color)
+        m_schemeSeeds.prepend(color);
+    updateAccentUi(m_accentColor);
+    if(persist)
+    {
+        QStringList hexList;
+        for(const QColor &c : qAsConst(m_schemeSeeds))
+            hexList << c.name(QColor::HexRgb);
+        m_settings->beginGroup("SerialTest");
+        m_settings->setValue("Accent_Color", color.name(QColor::HexRgb));
+        m_settings->setValue("Accent_Scheme", hexList);
+        m_settings->endGroup();
+    }
+    emit accentChanged(m_accentColor);
+}
+
+void SettingsTab::on_Accent_pickButton_clicked()
+{
+    QColor color = QColorDialog::getColor(m_accentColor, this, tr("Accent Color"));
+    if(color.isValid())
+        applyAccent(color, true);
+}
+
+void SettingsTab::on_Accent_wallpaperButton_clicked()
+{
+    QString error;
+    const QVector<QColor> palette = MiuixStyle::wallpaperPalette(&error);
+    if(palette.isEmpty())
+    {
+        QMessageBox::information(this, tr("Pick from Wallpaper"), error);
+        return;
+    }
+    // Material 3 Expressive dynamic color: derive the whole scheme from
+    // several distinct hues of the wallpaper, not a single average color.
+    applyAccent(palette.first(), true, palette);
 }
 
 

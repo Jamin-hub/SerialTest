@@ -1,20 +1,22 @@
-﻿#include "devicetab.h"
+#include "devicetab.h"
 #include "ui_devicetab.h"
 #include "util.h"
 
 #include <QDebug>
+#include <cmath>
 #include <QMessageBox>
 #include <QBluetoothUuid>
 #include <QBluetoothLocalDevice>
 #include <QNetworkInterface>
 #include <QTreeWidgetItem>
 #include <QScroller>
-#ifdef Q_OS_ANDROID
-#include <QtAndroid>
-#include <QAndroidJniEnvironment>
-#endif
+#include <QTextOption>
+#include <QTimer>
 #ifdef _MSC_VER
 #include <winrtbluetooth.h>
+#endif
+#ifdef Q_OS_WIN
+#include "pcanbackend.h"
 #endif
 
 const QMap<QString, QString> DeviceTab::m_historyPrefix =
@@ -33,6 +35,7 @@ DeviceTab::DeviceTab(QWidget *parent) :
     ui(new Ui::DeviceTab)
 {
     ui->setupUi(this);
+    ui->deviceSplitter->setSizes({620, 360});
 
     m_netPortValidator = new QIntValidator(this);
     m_netPortValidator->setRange(0, 65535);
@@ -65,7 +68,28 @@ void DeviceTab::initSettings()
 
     settings->beginGroup("SerialTest");
     m_maxHistoryNum = settings->value("History_MaxCount", 200).toInt();
+    const double splitRatio = qBound(0.30, settings->value("DeviceSplitRatio", 0.64).toDouble(), 0.85);
     settings->endGroup();
+    QTimer::singleShot(50, this, [this, splitRatio]()
+    {
+        int total = ui->deviceSplitter->width();
+        if(total > 0)
+            ui->deviceSplitter->setSizes({int(total * splitRatio), total - int(total * splitRatio)});
+    });
+    connect(ui->deviceSplitter, &QSplitter::splitterMoved, this, [this](int pos, int index)
+    {
+        Q_UNUSED(pos)
+        Q_UNUSED(index)
+        if(!settings)
+            return;
+        const QList<int> sizes = ui->deviceSplitter->sizes();
+        const int total = sizes.value(0) + sizes.value(1);
+        if(total <= 0)
+            return;
+        settings->beginGroup("SerialTest");
+        settings->setValue("DeviceSplitRatio", double(sizes[0]) / total);
+        settings->endGroup();
+    });
 
     // arrays
     QStringList groups = settings->childGroups();
@@ -202,9 +226,6 @@ void DeviceTab::refreshTargetList()
         m_shownBTDevices.clear();
         ui->BTClient_targetAddrBox->clear();
         ui->refreshButton->setText(tr("Searching..."));
-#ifdef Q_OS_ANDROID
-        getBondedTarget(false);
-#endif
         BTClient_discoveryAgent->start(QBluetoothDeviceDiscoveryAgent::ClassicMethod);
     }
     else if(currType == Connection::BLE_Central)
@@ -214,92 +235,31 @@ void DeviceTab::refreshTargetList()
         ui->BLEC_targetAddrBox->clear();
         ui->BLEC_currAddrBox->clear();
         ui->refreshButton->setText(tr("Searching..."));
-#ifdef Q_OS_ANDROID
-        getBondedTarget(true);
-#endif
         BTClient_discoveryAgent->start(QBluetoothDeviceDiscoveryAgent::LowEnergyMethod);
     }
-}
-
-#ifdef Q_OS_ANDROID
-bool DeviceTab::getPermission(const QString& permission)
-{
-    QtAndroid::PermissionResult result = QtAndroid::checkPermission(permission);
-    if(result == QtAndroid::PermissionResult::Denied)
+#ifdef Q_OS_WIN
+    else if(currType == Connection::PCAN)
     {
-        QtAndroid::requestPermissionsSync(QStringList() << permission);
-        result = QtAndroid::checkPermission(permission);
-        if(result == QtAndroid::PermissionResult::Denied)
-            return false;
+        refreshPCANChannels();
     }
-    return true;
-}
-
-void DeviceTab::getRequiredPermission()
-{
-    QStringList permissionList =
-    {
-        "android.permission.ACCESS_FINE_LOCATION",
-        "android.permission.BLUETOOTH_ADMIN"
-    };
-    if(QtAndroid::androidSdkVersion() >= 31)
-    {
-        permissionList += "android.permission.BLUETOOTH_SCAN";
-        permissionList += "android.permission.BLUETOOTH_CONNECT";
-    }
-    else
-    {
-        permissionList += "android.permission.BLUETOOTH";
-    }
-    for(const QString& permission : permissionList)
-    {
-        if(!getPermission(permission))
-            qDebug() << "Failed to request permission" << permission;
-    }
-}
-
-void DeviceTab::getBondedTarget(bool isBLE)
-{
-    QAndroidJniEnvironment androidEnv;
-    getRequiredPermission();
-    QAndroidJniObject array = QtAndroid::androidActivity().callObjectMethod("getBondedDevices", "(Z)[Ljava/lang/String;", isBLE);
-    int arrayLen = androidEnv->GetArrayLength(array.object<jarray>());
-    qDebug() << "arrayLen:" << arrayLen;
-    QTableWidget* deviceList = isBLE ? ui->BLEC_deviceList : ui->BTClient_deviceList;
-    deviceList->setRowCount(arrayLen);
-    for(int i = 0; i < arrayLen; i++)
-    {
-        QString info = QAndroidJniObject::fromLocalRef(androidEnv->GetObjectArrayElement(array.object<jobjectArray>(), i)).toString();
-        QString address = info.left(info.indexOf(' '));
-        QString name = info.right(info.length() - info.indexOf(' ') - 1);
-        qDebug() << address << name;
-        deviceList->setItem(i, 0, new QTableWidgetItem(name));
-        deviceList->setItem(i, 1, new QTableWidgetItem(address));
-        deviceList->setItem(i, 2, new QTableWidgetItem(tr("Bonded")));
-        deviceList->setItem(i, 3, new QTableWidgetItem());
-        m_shownBTDevices[address] = i;
-        if(isBLE)
-        {
-            ui->BLEC_currAddrBox->addItem(address);
-            ui->BLEC_targetAddrBox->addItem(address);
-        }
-        else
-        {
-            ui->BTClient_targetAddrBox->addItem(address);
-        }
-    }
-}
 #endif
+}
+
 
 void DeviceTab::initUI()
 {
-    ui->SP_portList->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    // Device list tables adapt to the available panel width instead of overflowing.
+    ui->SP_portList->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    ui->SP_portList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    ui->SP_portList->verticalHeader()->setDefaultSectionSize(30);
     ui->BTClient_deviceList->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     ui->BTServer_deviceList->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     ui->BLEC_deviceList->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     ui->BLEC_UUIDList->header()->setStretchLastSection(false); // when stretchLastSection is true, sectionResizeMode will be ignored
     ui->BLEC_UUIDList->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
-    ui->Net_addrPortList->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    ui->Net_addrPortList->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    ui->Net_addrPortList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    ui->Net_addrPortList->verticalHeader()->setDefaultSectionSize(30);
 
     ui->SP_flowControlBox->addItem(tr("NoFlowControl"), QSerialPort::NoFlowControl);
     ui->SP_flowControlBox->addItem(tr("HardwareControl"), QSerialPort::HardwareControl);
@@ -322,7 +282,381 @@ void DeviceTab::initUI()
 
     ui->Net_localPortEdit->setValidator(m_netPortValidator);
     ui->Net_remotePortEdit->setValidator(m_netPortValidator);
+
+#ifdef Q_OS_WIN
+    setupPCANUi();
+    refreshPCANChannels();
+#endif
 }
+
+#ifdef Q_OS_WIN
+namespace
+{
+QString pcanSampleText(double samplePoint)
+{
+    QString s = QString::number(samplePoint, 'f', 1);
+    if(s.endsWith(".0"))
+        s.chop(2);
+    return s + "%";
+}
+
+QString pcanHexByte(quint8 value)
+{
+    return QStringLiteral("0x") + QString("%1").arg(value, 2, 16, QLatin1Char('0')).toUpper();
+}
+
+double pcanPreferredSamplePoint(int bitrate)
+{
+    if(bitrate >= 1000000)
+        return 75.0;
+    if(bitrate >= 800000)
+        return 80.0;
+    if(bitrate >= 125000)
+        return 87.5;
+    return 85.0;
+}
+} // namespace
+
+void DeviceTab::setupPCANUi()
+{
+    ui->PCAN_channelList->verticalHeader()->setVisible(false);
+    ui->PCAN_channelList->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    ui->PCAN_channelList->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+
+    ui->PCAN_timingTable->verticalHeader()->setVisible(false);
+    ui->PCAN_timingTable->verticalHeader()->setDefaultSectionSize(30);
+    ui->PCAN_timingTable->verticalHeader()->setMinimumSectionSize(28);
+    ui->PCAN_timingTable->horizontalHeader()->setMinimumHeight(34);
+    ui->PCAN_timingTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    ui->PCAN_timingTable->horizontalHeader()->setStretchLastSection(true);
+    ui->PCAN_timingTable->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    ui->PCAN_timingTable->setMinimumHeight(188);
+    ui->PCAN_timingTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    ui->PCAN_timingTable->setSelectionMode(QAbstractItemView::SingleSelection);
+    ui->PCAN_timingTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+
+    // The CAN FD bit timing string is long: wrap it instead of clipping it.
+    ui->PCAN_fdBitrateEdit->setReadOnly(true);
+    ui->PCAN_fdBitrateEdit->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+    ui->PCAN_fdBitrateEdit->setWordWrapMode(QTextOption::WrapAnywhere);
+    ui->PCAN_fdBitrateEdit->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    ui->PCAN_fdBitrateEdit->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    ui->PCAN_fdBitrateEdit->setFixedHeight(88);
+
+    ui->PCAN_modeBox->addItem(tr("CAN (SJA1000)"), false);
+    ui->PCAN_modeBox->addItem(tr("CAN FD"), true);
+
+    const QList<QPair<int, QString>> classicBauds = {
+        {1000000, "1 Mbit/s"}, {800000, "800 kbit/s"}, {500000, "500 kbit/s"},
+        {250000, "250 kbit/s"}, {125000, "125 kbit/s"}, {100000, "100 kbit/s"},
+        {50000, "50 kbit/s"}, {20000, "20 kbit/s"}, {10000, "10 kbit/s"}, {5000, "5 kbit/s"}
+    };
+    for(const auto &item : classicBauds)
+        ui->PCAN_baudBox->addItem(item.second, item.first);
+    ui->PCAN_baudBox->setCurrentIndex(ui->PCAN_baudBox->findData(500000));
+
+    const QList<QPair<int, QString>> fdNomBauds = {
+        {1000000, "1 Mbit/s"}, {500000, "500 kbit/s"}, {250000, "250 kbit/s"},
+        {125000, "125 kbit/s"}, {100000, "100 kbit/s"}, {50000, "50 kbit/s"}
+    };
+    for(const auto &item : fdNomBauds)
+        ui->PCAN_fdNomBaudBox->addItem(item.second, item.first);
+    ui->PCAN_fdNomBaudBox->setCurrentIndex(ui->PCAN_fdNomBaudBox->findData(500000));
+
+    const QList<QPair<int, QString>> fdDataBauds = {
+        {8000000, "8 Mbit/s"}, {5000000, "5 Mbit/s"}, {4000000, "4 Mbit/s"},
+        {2000000, "2 Mbit/s"}, {1000000, "1 Mbit/s"}, {500000, "500 kbit/s"}
+    };
+    for(const auto &item : fdDataBauds)
+        ui->PCAN_fdDataBaudBox->addItem(item.second, item.first);
+    ui->PCAN_fdDataBaudBox->setCurrentIndex(ui->PCAN_fdDataBaudBox->findData(2000000));
+
+    connect(ui->PCAN_modeBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int)
+    {
+        updatePCANModeUi();
+        emit argumentChanged();
+    });
+    connect(ui->PCAN_clockBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int)
+    {
+        if(ui->PCAN_modeBox->currentData().toBool())
+            rebuildPCANFdOptions();
+        else
+            rebuildPCANClassicTimings();
+    });
+    connect(ui->PCAN_baudBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int)
+    {
+        if(!ui->PCAN_modeBox->currentData().toBool())
+            rebuildPCANClassicTimings();
+    });
+    connect(ui->PCAN_sampleBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int)
+    {
+        int index = ui->PCAN_sampleBox->currentData().toInt();
+        applyPCANClassicTiming(index, true, false);
+    });
+    connect(ui->PCAN_timingTable, &QTableWidget::itemSelectionChanged, this, [this]()
+    {
+        int row = ui->PCAN_timingTable->currentRow();
+        if(row >= 0 && row < m_pcanClassicTimings.size())
+            applyPCANClassicTiming(row, false, true);
+    });
+    connect(ui->PCAN_fdNomBaudBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int)
+    {
+        rebuildPCANFdOptions();
+    });
+    connect(ui->PCAN_fdDataBaudBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int)
+    {
+        rebuildPCANFdOptions();
+    });
+    connect(ui->PCAN_fdNomSampleBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int)
+    {
+        updatePCANFdResult();
+    });
+    connect(ui->PCAN_fdDataSampleBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int)
+    {
+        updatePCANFdResult();
+    });
+
+    updatePCANModeUi();
+}
+
+void DeviceTab::refreshPCANChannels()
+{
+    ui->PCAN_channelList->setRowCount(0);
+    if(!PcanBackend::isAvailable())
+    {
+        ui->PCAN_driverLabel->setText(tr("PCANBasic.dll not found. Please install the PEAK PCAN-Basic driver."));
+        return;
+    }
+    const QVector<PcanChannel> channels = PcanBackend::presentChannels();
+    if(channels.isEmpty())
+    {
+        ui->PCAN_driverLabel->setText(tr("No PCAN device detected. Connect a device and click Refresh."));
+        return;
+    }
+    ui->PCAN_driverLabel->setText(tr("%1 PCAN device(s) detected. Select one and click Open.").arg(channels.size()));
+    for(const PcanChannel &ch : channels)
+    {
+        int row = ui->PCAN_channelList->rowCount();
+        ui->PCAN_channelList->insertRow(row);
+        QTableWidgetItem *handleItem = new QTableWidgetItem(QString("0x%1").arg(ch.handle, 2, 16, QLatin1Char('0')).toUpper());
+        handleItem->setData(Qt::UserRole, ch.handle);
+        ui->PCAN_channelList->setItem(row, 0, handleItem);
+        ui->PCAN_channelList->setItem(row, 1, new QTableWidgetItem(ch.name));
+        ui->PCAN_channelList->setItem(row, 2, new QTableWidgetItem(ch.isOccupied() ? tr("Occupied") : tr("Available")));
+    }
+    ui->PCAN_channelList->selectRow(0);
+}
+
+void DeviceTab::updatePCANModeUi()
+{
+    bool fd = ui->PCAN_modeBox->currentData().toBool();
+    ui->PCAN_classicGroup->setVisible(!fd);
+    ui->PCAN_fdGroup->setVisible(fd);
+
+    ui->PCAN_clockBox->blockSignals(true);
+    ui->PCAN_clockBox->clear();
+    if(fd)
+    {
+        const int clocks[] = {20, 24, 30, 40, 60, 80};
+        for(int clock : clocks)
+            ui->PCAN_clockBox->addItem(QString("%1 MHz").arg(clock), clock);
+        ui->PCAN_clockBox->setCurrentIndex(ui->PCAN_clockBox->count() - 1); // 80 MHz
+    }
+    else
+    {
+        ui->PCAN_clockBox->addItem("8 MHz", 8);
+        ui->PCAN_clockBox->setCurrentIndex(0);
+    }
+    ui->PCAN_clockBox->blockSignals(false);
+    ui->PCAN_clockBox->setEnabled(fd);
+
+    if(fd)
+        rebuildPCANFdOptions();
+    else
+        rebuildPCANClassicTimings();
+}
+
+void DeviceTab::rebuildPCANClassicTimings()
+{
+    int clockHz = ui->PCAN_clockBox->currentData().toInt() * 1000000;
+    int bitrate = ui->PCAN_baudBox->currentData().toInt();
+    m_pcanClassicTimings = PcanBackend::classicTimings(clockHz, bitrate);
+
+    ui->PCAN_timingTable->blockSignals(true);
+    ui->PCAN_timingTable->clearSelection();
+    ui->PCAN_timingTable->setRowCount(m_pcanClassicTimings.size());
+    for(int i = 0; i < m_pcanClassicTimings.size(); ++i)
+    {
+        const ClassicCanTiming &t = m_pcanClassicTimings.at(i);
+        ui->PCAN_timingTable->setItem(i, 0, new QTableWidgetItem(pcanHexByte(t.btr0)));
+        ui->PCAN_timingTable->setItem(i, 1, new QTableWidgetItem(pcanHexByte(t.btr1)));
+        ui->PCAN_timingTable->setItem(i, 2, new QTableWidgetItem(pcanSampleText(t.samplePoint)));
+        ui->PCAN_timingTable->setItem(i, 3, new QTableWidgetItem(QString::number(t.tqNs, 'f', 0) + " ns"));
+        ui->PCAN_timingTable->setItem(i, 4, new QTableWidgetItem(QString::number(t.nq)));
+        ui->PCAN_timingTable->setItem(i, 5, new QTableWidgetItem(QString::number(t.sjw)));
+    }
+    ui->PCAN_timingTable->blockSignals(false);
+
+    ui->PCAN_sampleBox->blockSignals(true);
+    ui->PCAN_sampleBox->clear();
+    QStringList sampleTexts;
+    QVector<int> firstIndexes;
+    for(int i = 0; i < m_pcanClassicTimings.size(); ++i)
+    {
+        QString text = pcanSampleText(m_pcanClassicTimings.at(i).samplePoint);
+        if(!sampleTexts.contains(text))
+        {
+            sampleTexts.append(text);
+            firstIndexes.append(i);
+        }
+    }
+    for(int i = 0; i < sampleTexts.size(); ++i)
+        ui->PCAN_sampleBox->addItem(sampleTexts.at(i), firstIndexes.at(i));
+    ui->PCAN_sampleBox->blockSignals(false);
+
+    if(m_pcanClassicTimings.isEmpty())
+    {
+        ui->PCAN_btr0Edit->clear();
+        ui->PCAN_btr1Edit->clear();
+        return;
+    }
+    double preferred = pcanPreferredSamplePoint(bitrate);
+    int bestItem = 0;
+    double bestDist = 1e9;
+    for(int i = 0; i < firstIndexes.size(); ++i)
+    {
+        double dist = std::fabs(m_pcanClassicTimings.at(firstIndexes.at(i)).samplePoint - preferred);
+        if(dist < bestDist - 1e-9)
+        {
+            bestDist = dist;
+            bestItem = i;
+        }
+    }
+    ui->PCAN_sampleBox->setCurrentIndex(bestItem);
+    applyPCANClassicTiming(firstIndexes.at(bestItem), true, false);
+}
+
+void DeviceTab::applyPCANClassicTiming(int index, bool updateTable, bool updateSample)
+{
+    if(index < 0 || index >= m_pcanClassicTimings.size())
+        return;
+    const ClassicCanTiming &t = m_pcanClassicTimings.at(index);
+    if(updateTable)
+    {
+        ui->PCAN_timingTable->blockSignals(true);
+        ui->PCAN_timingTable->selectRow(index);
+        ui->PCAN_timingTable->blockSignals(false);
+    }
+    if(updateSample)
+    {
+        int sampleIndex = ui->PCAN_sampleBox->findText(pcanSampleText(t.samplePoint));
+        if(sampleIndex >= 0)
+        {
+            ui->PCAN_sampleBox->blockSignals(true);
+            ui->PCAN_sampleBox->setCurrentIndex(sampleIndex);
+            ui->PCAN_sampleBox->blockSignals(false);
+        }
+    }
+    ui->PCAN_btr0Edit->setText(pcanHexByte(t.btr0));
+    ui->PCAN_btr1Edit->setText(pcanHexByte(t.btr1));
+}
+
+void DeviceTab::rebuildPCANFdOptions()
+{
+    int clockHz = ui->PCAN_clockBox->currentData().toInt() * 1000000;
+    int nomBitrate = ui->PCAN_fdNomBaudBox->currentData().toInt();
+    int dataBitrate = ui->PCAN_fdDataBaudBox->currentData().toInt();
+    m_pcanFdNomTimings = PcanBackend::fdTimings(clockHz, nomBitrate);
+    m_pcanFdDataTimings = PcanBackend::fdTimings(clockHz, dataBitrate);
+
+    auto fillSampleBox = [this](QComboBox *box, const QVector<FdCanTiming> &timings, double preferred)
+    {
+        box->blockSignals(true);
+        box->clear();
+        if(timings.isEmpty())
+        {
+            box->addItem(tr("Unavailable"), -1);
+            box->blockSignals(false);
+            return;
+        }
+        int bestIndex = 0;
+        double bestDist = 1e9;
+        for(int i = 0; i < timings.size(); ++i)
+        {
+            box->addItem(pcanSampleText(timings.at(i).samplePoint), i);
+            double dist = std::fabs(timings.at(i).samplePoint - preferred);
+            if(dist < bestDist - 1e-9)
+            {
+                bestDist = dist;
+                bestIndex = i;
+            }
+        }
+        box->setCurrentIndex(bestIndex);
+        box->blockSignals(false);
+    };
+    fillSampleBox(ui->PCAN_fdNomSampleBox, m_pcanFdNomTimings, 80.0);
+    fillSampleBox(ui->PCAN_fdDataSampleBox, m_pcanFdDataTimings, 75.0);
+    updatePCANFdResult();
+}
+
+void DeviceTab::updatePCANFdResult()
+{
+    int nomIndex = ui->PCAN_fdNomSampleBox->currentData().toInt();
+    int dataIndex = ui->PCAN_fdDataSampleBox->currentData().toInt();
+    if(nomIndex < 0 || dataIndex < 0 || nomIndex >= m_pcanFdNomTimings.size() || dataIndex >= m_pcanFdDataTimings.size())
+    {
+        ui->PCAN_fdBitrateEdit->clear();
+        ui->PCAN_fdBitrateEdit->setToolTip(QString());
+        ui->PCAN_fdInfoLabel->setText(tr("This clock frequency cannot generate the selected bit rate combination. Try another clock frequency or bit rate."));
+        return;
+    }
+    const FdCanTiming &nom = m_pcanFdNomTimings.at(nomIndex);
+    const FdCanTiming &data = m_pcanFdDataTimings.at(dataIndex);
+    int clockMHz = ui->PCAN_clockBox->currentData().toInt();
+    const QString bitrateString = PcanBackend::buildFdBitrate(clockMHz, nom, data);
+    ui->PCAN_fdBitrateEdit->setPlainText(bitrateString);
+    ui->PCAN_fdBitrateEdit->setToolTip(bitrateString);
+    ui->PCAN_fdInfoLabel->setText(
+        tr("Nominal: BRP=%1, TSEG1=%2, TSEG2=%3, SJW=%4, sample point=%5\nData: BRP=%6, TSEG1=%7, TSEG2=%8, SJW=%9, sample point=%10")
+            .arg(nom.brp).arg(nom.tseg1).arg(nom.tseg2).arg(nom.sjw).arg(pcanSampleText(nom.samplePoint))
+            .arg(data.brp).arg(data.tseg1).arg(data.tseg2).arg(data.sjw).arg(pcanSampleText(data.samplePoint)));
+}
+
+Connection::PCANArgument DeviceTab::currentPCANArgument() const
+{
+    Connection::PCANArgument arg;
+    int row = ui->PCAN_channelList->currentRow();
+    if(row >= 0 && ui->PCAN_channelList->item(row, 0))
+        arg.channel = static_cast<quint16>(ui->PCAN_channelList->item(row, 0)->data(Qt::UserRole).toUInt());
+    arg.fd = ui->PCAN_modeBox->currentData().toBool();
+    if(arg.fd)
+    {
+        arg.fdBitrate = ui->PCAN_fdBitrateEdit->toPlainText();
+    }
+    else
+    {
+        QString btr0Text = ui->PCAN_btr0Edit->text();
+        QString btr1Text = ui->PCAN_btr1Edit->text();
+        if(btr0Text.startsWith("0x", Qt::CaseInsensitive))
+            btr0Text = btr0Text.mid(2);
+        if(btr1Text.startsWith("0x", Qt::CaseInsensitive))
+            btr1Text = btr1Text.mid(2);
+        bool ok0 = false, ok1 = false;
+        quint32 btr0 = btr0Text.toUInt(&ok0, 16);
+        quint32 btr1 = btr1Text.toUInt(&ok1, 16);
+        if(ok0 && ok1)
+            arg.baudRate = ((btr0 & 0xFF) << 8) | (btr1 & 0xFF);
+        else
+            arg.baudRate = PcanBackend::Baud500K;
+    }
+    bool ok = false;
+    quint32 id = ui->PCAN_txIdEdit->text().toUInt(&ok, 0);
+    if(ok)
+        arg.txId = id;
+    arg.txExtended = ui->PCAN_txExtBox->isChecked();
+    return arg;
+}
+#endif
 
 void DeviceTab::getAvailableTypes(bool useFirstValid)
 {
@@ -333,18 +667,13 @@ void DeviceTab::getAvailableTypes(bool useFirstValid)
     // need some code to check if BLE is supported
     QVector<Connection::Type> invalid =
     {Connection::BLE_Peripheral};
-#ifdef Q_OS_ANDROID
-    settings->beginGroup("SerialTest_Connect");
-    bool AndroidHWSerialEnabled = settings->value("Android_HWSerial", false).toBool();
-    settings->endGroup();
-    if(!AndroidHWSerialEnabled)
-        invalid += Connection::SerialPort;
-#endif
 #ifdef Q_OS_WINDOWS
     // Qt5 and Qt6 doesn't support BLE Peripheral on Windows
     // https://doc.qt.io/qt-5/qtbluetooth-index.html
     // https://doc.qt.io/qt-6/qtbluetooth-index.html
     invalid += Connection::BLE_Peripheral;
+    if(!Connection::PCAN_isAvailable())
+        invalid += Connection::PCAN;
 #endif
     // check Bluetooth adapters, add adapter info into adapterBox
     num = updateBTAdapterList();
@@ -414,10 +743,6 @@ qint64 DeviceTab::updateBTAdapterList()
     ui->BTClient_adapterBox->clear();
     ui->BTServer_adapterBox->clear();
     ui->BLEC_adapterBox->clear();
-#ifdef Q_OS_ANDROID
-    // need modify
-    getRequiredPermission();
-#endif
 #ifdef _MSC_VER
     // Only powered on adapters
     auto BTAdapterList = WinRTBluetooth::allLocalDevices(true);
@@ -467,23 +792,6 @@ qint64 DeviceTab::updateNetInterfaceList()
         shownAddresses.append(*it);
         ui->Net_localAddrBox->addItem(it->toString());
     }
-#ifdef Q_OS_ANDROID
-    QAndroidJniEnvironment androidEnv;
-    QAndroidJniObject array = QtAndroid::androidActivity().callObjectMethod("getIPv6Addresses", "()[Ljava/lang/String;");
-    int arrayLen = androidEnv->GetArrayLength(array.object<jarray>());
-    qDebug() << "arraylen:" << arrayLen;
-    for(int i = 0; i < arrayLen; i++)
-    {
-        QString addressStr = QAndroidJniObject::fromLocalRef(androidEnv->GetObjectArrayElement(array.object<jobjectArray>(), i)).toString();
-        QHostAddress address(addressStr);
-        // QHostAddress has operator==(), so QList::contains() works
-        if(!shownAddresses.contains(address))
-        {
-            shownAddresses.append(address);
-            ui->Net_localAddrBox->addItem(addressStr);
-        }
-    }
-#endif
 
     if(currType == Connection::UDP && currNetLocalAddr.isMulticast())
         ui->Net_localAddrBox->setCurrentText(currNetLocalAddr.toString());
@@ -796,6 +1104,29 @@ void DeviceTab::on_openButton_clicked()
         m_connection->setArgument(arg);
         m_connection->open();
     }
+#ifdef Q_OS_WIN
+    else if(currType == Connection::PCAN)
+    {
+        if(m_connection->state() != Connection::Unconnected)
+        {
+            QMessageBox::warning(this, tr("Error"), tr("The PCAN channel has already been opened."));
+            return;
+        }
+        if(ui->PCAN_channelList->currentRow() < 0)
+        {
+            QMessageBox::warning(this, tr("Error"), tr("Please select a PCAN channel first."));
+            return;
+        }
+        Connection::PCANArgument arg = currentPCANArgument();
+        if(arg.fd && arg.fdBitrate.isEmpty())
+        {
+            QMessageBox::warning(this, tr("Error"), tr("Invalid CAN FD bit timing. Please check the clock frequency and bit rate."));
+            return;
+        }
+        m_connection->setArgument(arg);
+        m_connection->open();
+    }
+#endif
 }
 
 void DeviceTab::on_closeButton_clicked()
@@ -1267,6 +1598,13 @@ void DeviceTab::on_typeBox_currentIndexChanged(int index)
             showNetArgumentHistory(m_UDPHistory, newType);
         }
     }
+#ifdef Q_OS_WIN
+    else if(newType == Connection::PCAN)
+    {
+        ui->targetListStack->setCurrentWidget(ui->PCANListPage);
+        ui->argsStack->setCurrentWidget(ui->PCANArgsPage);
+    }
+#endif
     emit connTypeChanged(newType);
     refreshTargetList();
 }
@@ -1292,10 +1630,6 @@ void DeviceTab::on_BTClient_adapterBox_activated(int index)
     Q_UNUSED(index)
     ui->BTClient_localAddrLabel->setText(ui->BTClient_adapterBox->currentData().toString());
     setBTClientDiscoveryAgent(QBluetoothAddress());
-#ifdef Q_OS_ANDROID
-    // invalid MAC address, ignore
-    ui->BTClient_localAddrLabel->setHidden(ui->BTClient_localAddrLabel->text() == "02:00:00:00:00:00");
-#endif
 }
 
 void DeviceTab::setBTClientDiscoveryAgent(QBluetoothAddress adapterAddress)
@@ -1325,10 +1659,6 @@ void DeviceTab::on_BTServer_adapterBox_activated(int index)
 {
     Q_UNUSED(index)
     ui->BTServer_localAddrLabel->setText(ui->BTServer_adapterBox->currentData().toString());
-#ifdef Q_OS_ANDROID
-    // invalid MAC address, ignore
-    ui->BTServer_localAddrLabel->setHidden(ui->BTServer_localAddrLabel->text() == "02:00:00:00:00:00");
-#endif
 }
 
 

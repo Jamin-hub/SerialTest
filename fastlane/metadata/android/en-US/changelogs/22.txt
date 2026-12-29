@@ -1,5 +1,0 @@
-V0.2.2
-+ Add dark theme(from https://github.com/ColinDuquesnoy/QDarkStyleSheet)  
-+ Add single orientation pinch gesture on plotter  
-+ Add some useful snippets for control panel(in `demo/Control/`)  
-+ Support dragging config file to control panel  

@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <ui version="4.0">
  <class>SettingsTab</class>
  <widget class="QWidget" name="SettingsTab">
@@ -128,7 +128,7 @@
              <bool>true</bool>
             </property>
             <property name="plainText">
-             <string>You can specify the config file path by passing &quot;--config-path &lt;path&gt;&quot; option when opening it.
+             <string>You can specify the config file path by passing "--config-path &lt;path&gt;" option when opening it.
 If the config file path is not set, this app will use the config file in the working directory first.
 If the file is not in the working directory, the app will will find it in the configuration directory.
 If no config file is detected, This app will create one in the current working directory.</string>
@@ -223,13 +223,6 @@ If no config file is detected, This app will create one in the current working d
             </item>
            </layout>
           </item>
-          <item>
-           <widget class="QLineEdit" name="Lang_filePathEdit">
-            <property name="placeholderText">
-             <string>Language file path (*.qm)</string>
-            </property>
-           </widget>
-          </item>
          </layout>
         </widget>
        </item>
@@ -239,27 +232,6 @@ If no config file is detected, This app will create one in the current working d
           <string>Appearance</string>
          </property>
          <layout class="QVBoxLayout" name="verticalLayout_3">
-          <item>
-           <widget class="QCheckBox" name="Android_fullScreenBox">
-            <property name="text">
-             <string>Full Screen</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QCheckBox" name="Android_forceLandscapeBox">
-            <property name="text">
-             <string>Force Landscape Mode</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QCheckBox" name="Android_dockBox">
-            <property name="text">
-             <string>Use Dock * (Experimental)</string>
-            </property>
-           </widget>
-          </item>
           <item>
            <widget class="QWidget" name="opacityWidget" native="true">
             <layout class="QHBoxLayout" name="horizontalLayout_3">
@@ -346,6 +318,42 @@ If no config file is detected, This app will create one in the current working d
            </layout>
           </item>
           <item>
+ <layout class="QHBoxLayout" name="accentLayout">
+  <item>
+   <widget class="QLabel" name="Accent_label">
+    <property name="text"><string>Accent Color:</string></property>
+   </widget>
+  </item>
+  <item>
+   <widget class="QPushButton" name="Accent_swatchButton">
+    <property name="minimumSize"><size><width>46</width><height>26</height></size></property>
+    <property name="maximumSize"><size><width>46</width><height>26</height></size></property>
+    <property name="text"><string /></property>
+   </widget>
+  </item>
+  <item>
+   <widget class="QLabel" name="Accent_hexLabel">
+    <property name="text"><string notr="true">#3482FF</string></property>
+   </widget>
+  </item>
+  <item>
+   <widget class="QPushButton" name="Accent_pickButton">
+    <property name="text"><string>Choose Color...</string></property>
+   </widget>
+  </item>
+  <item>
+   <widget class="QPushButton" name="Accent_wallpaperButton">
+    <property name="text"><string>Pick from Wallpaper</string></property>
+   </widget>
+  </item>
+  <item>
+   <spacer name="accentSpacer">
+    <property name="orientation"><enum>Qt::Horizontal</enum></property>
+    <property name="sizeHint" stdset="0"><size><width>0</width><height>0</height></size></property>
+   </spacer>
+  </item>
+ </layout>
+</item><item>
            <layout class="QHBoxLayout" name="horizontalLayout_7">
             <item>
              <widget class="QLabel" name="label_3">
@@ -355,7 +363,7 @@ If no config file is detected, This app will create one in the current working d
              </widget>
             </item>
             <item>
-             <widget class="QFontComboBox" name="Font_nameBox"/>
+             <widget class="QFontComboBox" name="Font_nameBox" />
             </item>
             <item>
              <widget class="QSpinBox" name="Font_sizeBox">
@@ -389,7 +397,7 @@ If no config file is detected, This app will create one in the current working d
              </widget>
             </item>
             <item>
-             <widget class="QFontComboBox" name="DataFont_nameBox"/>
+             <widget class="QFontComboBox" name="DataFont_nameBox" />
             </item>
             <item>
              <widget class="QSpinBox" name="DataFont_sizeBox">
@@ -419,16 +427,9 @@ If no config file is detected, This app will create one in the current working d
        <item>
         <widget class="QGroupBox" name="generalGrpBox">
          <property name="title">
-          <string/>
+          <string />
          </property>
          <layout class="QVBoxLayout" name="verticalLayout_6">
-          <item>
-           <widget class="QCheckBox" name="Android_HWSerialBox">
-            <property name="text">
-             <string>Enable Hardware Serial Port</string>
-            </property>
-           </widget>
-          </item>
           <item>
            <widget class="QCheckBox" name="Data_recordDataBox">
             <property name="text">
@@ -500,7 +501,7 @@ If no config file is detected, This app will create one in the current working d
        <item>
         <widget class="QLabel" name="label_5">
          <property name="text">
-          <string>Restart the app to make settings with &quot;*&quot; take effect.</string>
+          <string>Restart the app to make settings with "*" take effect.</string>
          </property>
         </widget>
        </item>
@@ -543,7 +544,7 @@ If no config file is detected, This app will create one in the current working d
             </sizepolicy>
            </property>
            <property name="text">
-            <string notr="true">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;a href=&quot;https://github.com/wh201906/SerialTest/releases/&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;https://github.com/wh201906/SerialTest/releases/&lt;/span&gt;&lt;/a&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+            <string notr="true">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;a href="https://github.com/Jamin-hub/SerialTest/releases/"&gt;&lt;span style=" text-decoration: underline; color:#0000ff;"&gt;https://github.com/Jamin-hub/SerialTest/releases/&lt;/span&gt;&lt;/a&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
            </property>
            <property name="openExternalLinks">
             <bool>true</bool>
@@ -573,7 +574,7 @@ If no config file is detected, This app will create one in the current working d
             </sizepolicy>
            </property>
            <property name="text">
-            <string notr="true">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;a href=&quot;https://github.com/wh201906/SerialTest/issues/&quot;&gt;&lt;span style=&quot; text-decoration: underline; color:#0000ff;&quot;&gt;https://github.com/wh201906/SerialTest/issues/&lt;/span&gt;&lt;/a&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+            <string notr="true">&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;&lt;a href="https://github.com/Jamin-hub/SerialTest/issues/"&gt;&lt;span style=" text-decoration: underline; color:#0000ff;"&gt;https://github.com/Jamin-hub/SerialTest/issues/&lt;/span&gt;&lt;/a&gt;&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
            </property>
            <property name="openExternalLinks">
             <bool>true</bool>
@@ -604,6 +605,6 @@ If no config file is detected, This app will create one in the current working d
    </item>
   </layout>
  </widget>
- <resources/>
- <connections/>
+ <resources />
+ <connections />
 </ui>

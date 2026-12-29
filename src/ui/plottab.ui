@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <ui version="4.0">
  <class>PlotTab</class>
  <widget class="QWidget" name="PlotTab">
@@ -39,7 +39,7 @@
    <item>
     <layout class="QHBoxLayout" name="horizontalLayout">
      <item>
-      <widget class="QCheckBox" name="plot_enaBox"/>
+      <widget class="QCheckBox" name="plot_enaBox" />
      </item>
      <item>
       <widget class="QLabel" name="label_2">
@@ -49,7 +49,7 @@
       </widget>
      </item>
      <item>
-      <widget class="QCheckBox" name="plot_latestBox"/>
+      <widget class="QCheckBox" name="plot_latestBox" />
      </item>
      <item>
       <widget class="QLabel" name="label_3">
@@ -77,7 +77,7 @@
        </property>
       </widget>
      </item>
-     <item>
+     <item><widget class="QLabel" name="plot_dataSourceLabel"><property name="text"><string>Data Source:</string></property></widget></item><item><widget class="QToolButton" name="plot_dataSourceButton"><property name="text"><string>Raw Data</string></property><property name="popupMode"><enum>QToolButton::InstantPopup</enum></property><property name="minimumSize"><size><width>170</width><height>1</height></size></property></widget></item><item>
       <widget class="QLabel" name="label_6">
        <property name="text">
         <string>X Axis:</string>
@@ -145,7 +145,7 @@
       </widget>
      </item>
      <item>
-      <widget class="QCheckBox" name="plot_legendCheckBox"/>
+      <widget class="QCheckBox" name="plot_legendCheckBox" />
      </item>
      <item>
       <widget class="QLabel" name="label_4">
@@ -193,17 +193,7 @@
       </widget>
      </item>
      <item>
-      <widget class="QCheckBox" name="plot_advancedBox"/>
-     </item>
-     <item>
-      <widget class="QLabel" name="label_5">
-       <property name="text">
-        <string>Advanced</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QCheckBox" name="plot_tracerCheckBox"/>
+      <widget class="QCheckBox" name="plot_tracerCheckBox" />
      </item>
      <item>
       <widget class="QLabel" name="label_10">
@@ -227,169 +217,6 @@
      </item>
     </layout>
    </item>
-   <item>
-    <widget class="QWidget" name="plot_advancedWidget" native="true">
-     <layout class="QHBoxLayout" name="horizontalLayout_2">
-      <property name="leftMargin">
-       <number>0</number>
-      </property>
-      <property name="topMargin">
-       <number>0</number>
-      </property>
-      <property name="rightMargin">
-       <number>0</number>
-      </property>
-      <property name="bottomMargin">
-       <number>0</number>
-      </property>
-      <item>
-       <widget class="QLabel" name="label_8">
-        <property name="text">
-         <string>Frame Splitter:</string>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QComboBox" name="plot_frameSpTypeBox">
-        <property name="sizeAdjustPolicy">
-         <enum>QComboBox::AdjustToContents</enum>
-        </property>
-        <item>
-         <property name="text">
-          <string>String</string>
-         </property>
-        </item>
-        <item>
-         <property name="text">
-          <string>Hex</string>
-         </property>
-        </item>
-        <item>
-         <property name="text">
-          <string notr="true">\r\n</string>
-         </property>
-        </item>
-        <item>
-         <property name="text">
-          <string notr="true">\n</string>
-         </property>
-        </item>
-       </widget>
-      </item>
-      <item>
-       <widget class="QLineEdit" name="plot_frameSpEdit"/>
-      </item>
-      <item>
-       <widget class="QLabel" name="label_9">
-        <property name="text">
-         <string>Data Splitter:</string>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QComboBox" name="plot_dataSpTypeBox">
-        <property name="sizeAdjustPolicy">
-         <enum>QComboBox::AdjustToContents</enum>
-        </property>
-        <item>
-         <property name="text">
-          <string>String</string>
-         </property>
-        </item>
-        <item>
-         <property name="text">
-          <string>Hex</string>
-         </property>
-        </item>
-        <item>
-         <property name="text">
-          <string notr="true">\r\n</string>
-         </property>
-        </item>
-        <item>
-         <property name="text">
-          <string notr="true">\n</string>
-         </property>
-        </item>
-       </widget>
-      </item>
-      <item>
-       <widget class="QLineEdit" name="plot_dataSpEdit"/>
-      </item>
-      <item>
-       <widget class="QLabel" name="label">
-        <property name="text">
-         <string>Clear:</string>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QComboBox" name="plot_clearFlagTypeBox">
-        <property name="sizeAdjustPolicy">
-         <enum>QComboBox::AdjustToContents</enum>
-        </property>
-        <item>
-         <property name="text">
-          <string>None</string>
-         </property>
-        </item>
-        <item>
-         <property name="text">
-          <string>String</string>
-         </property>
-        </item>
-        <item>
-         <property name="text">
-          <string>Hex</string>
-         </property>
-        </item>
-       </widget>
-      </item>
-      <item>
-       <widget class="QLineEdit" name="plot_clearFlagEdit"/>
-      </item>
-      <item>
-       <widget class="QLabel" name="label_11">
-        <property name="text">
-         <string>Style:</string>
-        </property>
-       </widget>
-      </item>
-      <item>
-       <widget class="QComboBox" name="plot_plotStyleBox">
-        <item>
-         <property name="text">
-          <string>Line</string>
-         </property>
-        </item>
-        <item>
-         <property name="text">
-          <string>Point</string>
-         </property>
-        </item>
-        <item>
-         <property name="text">
-          <string>Both</string>
-         </property>
-        </item>
-       </widget>
-      </item>
-      <item>
-       <spacer name="horizontalSpacer_6">
-        <property name="orientation">
-         <enum>Qt::Horizontal</enum>
-        </property>
-        <property name="sizeHint" stdset="0">
-         <size>
-          <width>40</width>
-          <height>20</height>
-         </size>
-        </property>
-       </spacer>
-      </item>
-     </layout>
-    </widget>
-   </item>
   </layout>
  </widget>
  <customwidgets>
@@ -400,6 +227,6 @@
    <container>1</container>
   </customwidget>
  </customwidgets>
- <resources/>
- <connections/>
+ <resources />
+ <connections />
 </ui>

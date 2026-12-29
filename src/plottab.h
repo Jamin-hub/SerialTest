@@ -3,14 +3,19 @@
 
 #include <QWidget>
 #include <random>
+#include <QSet>
 
 #include "mysettings.h"
 #include "mycustomplot.h"
+#include "protocol.h"
 
 namespace Ui
 {
 class PlotTab;
 }
+
+class QCheckBox;
+class QMenu;
 
 class PlotTab : public QWidget
 {
@@ -24,12 +29,15 @@ public:
     void initSettings();
     void setReplotInterval(int msec);
     bool enabled();
+    void setProtocolEngine(ProtocolEngine *engine);
 public slots:
     void newData(const QByteArray &data);
     void setDecoder(QTextDecoder* decoder);
     void onThemeChanged(const QString& themeName);
     void onClearBehaviorChanged(bool clearBoth);
     void onClearSignalReceived();
+    void onProtocolFrameDecoded(const DecodedFrame &frame);
+    void refreshProtocolSources();
 signals:
     void clearRxData();
 
@@ -48,14 +56,6 @@ private slots:
     void on_plot_dataNumBox_valueChanged(int arg1);
     void on_plot_clearButton_clicked();
     void on_plot_legendCheckBox_stateChanged(int arg1);
-    void on_plot_advancedBox_stateChanged(int arg1);
-    void on_plot_frameSpTypeBox_currentIndexChanged(int index);
-    void on_plot_dataSpTypeBox_currentIndexChanged(int index);
-    void on_plot_plotStyleBox_currentIndexChanged(int index);
-    void on_plot_frameSpEdit_editingFinished();
-    void on_plot_dataSpEdit_editingFinished();
-    void on_plot_clearFlagTypeBox_currentIndexChanged(int index);
-    void on_plot_clearFlagEdit_editingFinished();
     void on_plot_XTypeBox_currentIndexChanged(int index);
     void savePlotPreference();
     void loadPreference();
@@ -86,6 +86,19 @@ private:
 
     QTimer* m_dataProcessTimer;
     std::default_random_engine* m_randEngine;
+    QMap<QString, int> m_protoChannels;
+    int m_protoCounter = 0;
+    ProtocolEngine *m_protocolEngine = nullptr;
+    QSet<QString> m_selectedSources;
+    QHash<QString, QString> m_sourceLabels;
+    QHash<QString, QCheckBox*> m_sourceChecks;
+    bool m_updatingSourceUi = false;
+    bool hasRawDataSource() const;
+    QStringList selectedDataSources() const;
+    void updateSourceButton();
+    void setSourceChecked(const QString &source, bool checked, bool exclusive);
+    int ensureProtoGraph(const QString &sourceKey, const QString &label);
+    void notifyDataSourcesChanged();
 
     bool acceptClearSignal = false;
 

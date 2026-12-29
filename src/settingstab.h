@@ -2,8 +2,11 @@
 #define SETTINGSTAB_H
 
 #include <QWidget>
+#include <QColor>
 
 #include "mysettings.h"
+#include <QVector>
+#include <QLabel>
 
 namespace Ui
 {
@@ -34,15 +37,8 @@ private slots:
 
     void on_DataFont_setButton_clicked();
 
-    void on_Android_fullScreenBox_clicked();
     void savePreference();
     void loadPreference();
-#ifdef Q_OS_ANDROID
-    void on_Android_forceLandscapeBox_clicked();
-    void on_Android_HWSerialBox_clicked();
-#endif
-
-    void on_Lang_nameBox_currentIndexChanged(int index);
 
     void on_Conf_setMaxHistoryButton_clicked();
 
@@ -55,6 +51,10 @@ private slots:
     void on_Conf_exportButton_clicked();
 
     void on_Theme_setButton_clicked();
+
+    void on_Accent_pickButton_clicked();
+
+    void on_Accent_wallpaperButton_clicked();
 
     void on_Data_recordDataBox_clicked();
 
@@ -69,12 +69,18 @@ private slots:
 private:
     Ui::SettingsTab *ui;
     MySettings* m_settings;
+    QColor m_accentColor;
+    QVector<QColor> m_schemeSeeds;
+    QVector<QLabel*> m_schemeSwatches;
+    void applyAccent(const QColor &color, bool persist, const QVector<QColor> &seeds = QVector<QColor>());
+    void updateAccentUi(const QColor &color);
+    QColor defaultAccentForTheme(const QString &themeName) const;
     void createConfFile(const QString &path, bool overwrite = false);
 signals:
     void themeChanged(const QString& themeName);
+    void accentChanged(const QColor& color);
     void opacityChanged(qreal value);
     void fontChanged(QFont font);
-    void fullScreenStateChanged(bool isFullScreen);
     void TouchScrollStateChanged(bool enabled);
     // keep the default parameter the same as DeviceTab::getAvailableTypes()
     void updateAvailableDeviceTypes(bool useFirstValid = false);

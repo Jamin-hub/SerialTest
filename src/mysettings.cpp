@@ -11,7 +11,7 @@ bool MySettings::init(QSettings::Format format, const QString &path)
         m_settings->setIniCodec("UTF-8");
     }
     else
-        m_settings = new QSettings("wh201906", "SerialTest");
+        m_settings = new QSettings("Jamin-hub", "SerialTest");
     if(m_settings->status() != QSettings::NoError)
     {
         delete m_settings;

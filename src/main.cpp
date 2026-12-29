@@ -1,4 +1,4 @@
-﻿#include "mainwindow.h"
+#include "mainwindow.h"
 #include "mysettings.h"
 
 #include <QApplication>
@@ -7,10 +7,13 @@
 #include <QFileInfo>
 #include <QStandardPaths>
 #include <QCommandLineParser>
+#include <QLibraryInfo>
+#include <QFont>
+#include <QIcon>
+#include <QFontInfo>
 
 int main(int argc, char *argv[])
 {
-#ifndef Q_OS_ANDROID
     // A trick to handle non-ascii path
     // The application cannot find the plugins when the path contains non ascii characters.
     // However, the plugins will be load after creating MainWindow(or QApplication?).
@@ -21,17 +24,10 @@ int main(int argc, char *argv[])
         qputenv("QT_PLUGIN_PATH", pluginDir->absolutePath().toLocal8Bit());
     }
     delete pluginDir;
-#endif
 
     QApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
     QApplication a(argc, argv);
 
-#ifdef Q_OS_ANDROID
-    // on Android, use default.
-    MySettings::init(QSettings::NativeFormat);
-#else
-
-    // translator is not loaded there.
     QCommandLineParser parser;
     parser.addHelpOption();
     parser.addOption({"config-path",
@@ -39,7 +35,7 @@ int main(int argc, char *argv[])
                       "file path"});
     parser.process(a);
 
-    // on PC, store preferences in files for portable use
+    // Store preferences in files for portable use
     if(parser.isSet("config-path"))
     {
         qDebug() << "Config file path:" << parser.value("config-path");
@@ -62,47 +58,56 @@ int main(int argc, char *argv[])
         MySettings::init(QSettings::IniFormat, configPath);
     }
 
-#endif
-
     MySettings* m_settings = MySettings::defaultSettings();
-    // set language by config file
-    QTranslator translator;
     m_settings->beginGroup("SerialTest");
-    QString language = m_settings->value("Lang_Name").toString();
-    QString languageFile = m_settings->value("Lang_Path").toString();
+    QString language = m_settings->value("Lang_Name", "(sys)").toString();
     m_settings->endGroup();
-
-    bool languageSet = false;
-    if(language == "(sys)")
-        languageSet = false;
-    else if(language == "zh_CN")
-        languageSet = translator.load(":/i18n/SerialTest_zh_CN.qm");
-    else if(language == "zh_TW")
-        languageSet = translator.load(":/i18n/SerialTest_zh_TW.qm");
-    else if(language == "nb_NO")
-        languageSet = translator.load(":/i18n/SerialTest_nb_NO.qm");
-    else if(language == "en")
-        languageSet = true;
-    else if(language == "(ext)")
-        languageSet = translator.load(languageFile);
-
-    if(!languageSet)
-    {
-        // set language by system locale
-        QLocale locale = QLocale::system();
-        QLocale::Country countryOrRegion = locale.country();
-        if(locale.language() == QLocale::Chinese || countryOrRegion == QLocale::China)
-            languageSet = translator.load(":/i18n/SerialTest_zh_CN.qm");
-        else if(locale.language() == QLocale::Chinese || countryOrRegion == QLocale::Taiwan)
-            languageSet = translator.load(":/i18n/SerialTest_zh_TW.qm");
-        else if(countryOrRegion == QLocale::Norway)
-            languageSet = translator.load(":/i18n/SerialTest_nb_NO.qm");
-    }
-    if(languageSet)
-        a.installTranslator(&translator);
-
     m_settings = nullptr;
 
+    // Only Simplified Chinese and English are supported.
+    // Older configurations may contain legacy values; map them accordingly.
+    bool useChinese = false;
+    if(language == "zh_CN" || language == "zh_TW")
+        useChinese = true;
+    else if(language == "en")
+        useChinese = false;
+    else
+    {
+        QLocale locale = QLocale::system();
+        useChinese = (locale.language() == QLocale::Chinese);
+    }
+
+    QTranslator translator;
+    QTranslator qtTranslator;
+    if(useChinese)
+    {
+        translator.load(":/i18n/SerialTest_zh_CN.qm");
+        const QStringList transPaths = {
+            QLibraryInfo::location(QLibraryInfo::TranslationsPath),
+            QCoreApplication::applicationDirPath() + "/translations"
+        };
+        // Qt 5.15 ships the combined catalog as qt_zh_CN.qm; some builds provide qtbase_zh_CN.qm.
+        for(const QString &path : transPaths)
+        {
+            if(qtTranslator.load("qtbase_zh_CN", path) || qtTranslator.load("qt_zh_CN", path))
+                break;
+        }
+        a.installTranslator(&qtTranslator);
+    }
+    a.installTranslator(&translator);
+
+    // Use a consistent modern font on Windows for both Chinese and English UI:
+    // Microsoft YaHei for the interface (Consolas is applied to log/data fields
+    // through the stylesheet so hex dumps and numeric logs stay aligned).
+    QFont appFont("Microsoft YaHei");
+    if(QFontInfo(appFont).family().compare("Microsoft YaHei", Qt::CaseInsensitive) != 0)
+        appFont = QFont("Microsoft YaHei UI");
+    appFont.setPointSize(9);
+    appFont.setStyleHint(QFont::SansSerif);
+    a.setFont(appFont);
+    a.setStyle("Fusion");
+
+    a.setWindowIcon(QIcon(":/icon/icon.png"));
     MainWindow w;
     w.show();
     return a.exec();

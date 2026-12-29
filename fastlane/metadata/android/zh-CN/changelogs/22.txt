@@ -1,5 +1,0 @@
-V0.2.2
-+ 添加暗黑主题(源于https://github.com/ColinDuquesnoy/QDarkStyleSheet)  
-+ 绘图面板支持单向缩放  
-+ 添加常用控制命令(位于demo/Control/文件夹下)  
-+ 支持拖拽配置文件到控制面板  

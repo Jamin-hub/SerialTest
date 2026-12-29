@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <ui version="4.0">
  <class>DeviceTab</class>
  <widget class="QWidget" name="DeviceTab">
@@ -11,8 +11,7 @@
    </rect>
   </property>
   <layout class="QHBoxLayout" name="horizontalLayout_2">
-   <item>
-    <layout class="QVBoxLayout" name="verticalLayout_2">
+   <item><widget class="QSplitter" name="deviceSplitter"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="childrenCollapsible"><bool>false</bool></property><property name="handleWidth"><number>8</number></property><widget class="QWidget" name="deviceLeftPanel"><layout class="QVBoxLayout" name="deviceLeftLayout"><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property><item><layout class="QVBoxLayout" name="verticalLayout_2">
      <item>
       <layout class="QHBoxLayout" name="horizontalLayout">
        <property name="spacing">
@@ -289,7 +288,7 @@
            </column>
            <column>
             <property name="text">
-             <string/>
+             <string />
             </property>
            </column>
            <column>
@@ -470,7 +469,7 @@ margin-bottom:3em;
            <widget class="QWidget" name="verticalLayoutWidget_2">
             <layout class="QVBoxLayout" name="verticalLayout_14">
              <item>
-              <widget class="QLabel" name="BLEC_currAddrLabel"/>
+              <widget class="QLabel" name="BLEC_currAddrLabel" />
              </item>
              <item>
               <widget class="QTreeWidget" name="BLEC_UUIDList">
@@ -561,14 +560,66 @@ margin-bottom:3em;
          </item>
         </layout>
        </widget>
+       <widget class="QWidget" name="PCANListPage">
+        <layout class="QVBoxLayout" name="PCANListLayout">
+         <property name="leftMargin">
+          <number>0</number>
+         </property>
+         <property name="topMargin">
+          <number>0</number>
+         </property>
+         <property name="rightMargin">
+          <number>0</number>
+         </property>
+         <property name="bottomMargin">
+          <number>0</number>
+         </property>
+         <item>
+          <widget class="QLabel" name="PCAN_driverLabel">
+           <property name="text">
+            <string>Requires PEAK PCAN-Basic driver (PCANBasic.dll). Click Refresh to detect channels.</string>
+           </property>
+           <property name="wordWrap">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QTableWidget" name="PCAN_channelList">
+           <property name="editTriggers">
+            <set>QAbstractItemView::NoEditTriggers</set>
+           </property>
+           <property name="selectionMode">
+            <enum>QAbstractItemView::SingleSelection</enum>
+           </property>
+           <property name="selectionBehavior">
+            <enum>QAbstractItemView::SelectRows</enum>
+           </property>
+           <column>
+            <property name="text">
+             <string>Channel</string>
+            </property>
+           </column>
+           <column>
+            <property name="text">
+             <string>Device</string>
+            </property>
+           </column>
+           <column>
+            <property name="text">
+             <string>Status</string>
+            </property>
+           </column>
+          </widget>
+         </item>
+        </layout>
+       </widget>
       </widget>
      </item>
     </layout>
-   </item>
-   <item>
-    <widget class="QGroupBox" name="groupBox">
-     <property name="sizePolicy">
-      <sizepolicy hsizetype="Maximum" vsizetype="Preferred">
+   </item></layout></widget><widget class="QGroupBox" name="groupBox">
+     <property name="minimumSize"><size><width>270</width><height>0</height></size></property><property name="sizePolicy">
+      <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
        <horstretch>0</horstretch>
        <verstretch>0</verstretch>
       </sizepolicy>
@@ -835,7 +886,7 @@ margin-bottom:3em;
            </widget>
           </item>
           <item>
-           <widget class="QLineEdit" name="BTClient_serviceUUIDEdit"/>
+           <widget class="QLineEdit" name="BTClient_serviceUUIDEdit" />
           </item>
           <item>
            <widget class="QLabel" name="BTClient_tipLabel">
@@ -897,7 +948,7 @@ margin-bottom:3em;
            </widget>
           </item>
           <item>
-           <widget class="QLabel" name="BTServer_localAddrLabel"/>
+           <widget class="QLabel" name="BTServer_localAddrLabel" />
           </item>
           <item>
            <widget class="QLabel" name="label_4">
@@ -907,7 +958,7 @@ margin-bottom:3em;
            </widget>
           </item>
           <item>
-           <widget class="QLineEdit" name="BTServer_serviceNameEdit"/>
+           <widget class="QLineEdit" name="BTServer_serviceNameEdit" />
           </item>
           <item>
            <spacer name="verticalSpacer_3">
@@ -1100,7 +1151,7 @@ margin-bottom:3em;
           </property>
           <item>
            <widget class="QScrollArea" name="Net_argsScrollArea">
-            <property name="frameShape">
+            <property name="minimumSize"><size><width>240</width><height>0</height></size></property><property name="frameShape">
              <enum>QFrame::NoFrame</enum>
             </property>
             <property name="widgetResizable">
@@ -1164,7 +1215,7 @@ margin-bottom:3em;
                </widget>
               </item>
               <item>
-               <widget class="QLineEdit" name="Net_remoteAddrEdit"/>
+               <widget class="QLineEdit" name="Net_remoteAddrEdit" />
               </item>
               <item>
                <widget class="QLabel" name="Net_remotePortLabel">
@@ -1174,7 +1225,7 @@ margin-bottom:3em;
                </widget>
               </item>
               <item>
-               <widget class="QLineEdit" name="Net_remotePortEdit"/>
+               <widget class="QLineEdit" name="Net_remotePortEdit" />
               </item>
               <item>
                <widget class="QLabel" name="label_13">
@@ -1189,7 +1240,7 @@ margin-bottom:3em;
               <item>
                <widget class="QLabel" name="Net_tipLabel">
                 <property name="sizePolicy">
-                 <sizepolicy hsizetype="Ignored" vsizetype="Preferred">
+                 <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
                   <horstretch>0</horstretch>
                   <verstretch>0</verstretch>
                  </sizepolicy>
@@ -1222,6 +1273,365 @@ you can change the remote address and port on the fly.</string>
           </item>
          </layout>
         </widget>
+           <widget class="QWidget" name="PCANArgsPage">
+            <layout class="QVBoxLayout" name="PCANArgsLayout">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <widget class="QScrollArea" name="PCAN_argsScrollArea">
+               <property name="minimumSize">
+                <size>
+                 <width>440</width>
+                 <height>0</height>
+                </size>
+               </property>
+               <property name="frameShape">
+                <enum>QFrame::NoFrame</enum>
+               </property>
+               <property name="widgetResizable">
+                <bool>true</bool>
+               </property>
+               <widget class="QWidget" name="PCAN_argsScrollContents">
+                <property name="geometry">
+                 <rect>
+                  <x>0</x>
+                  <y>0</y>
+                  <width>440</width>
+                  <height>430</height>
+                 </rect>
+                </property>
+                <layout class="QVBoxLayout" name="PCAN_scrollLayout">
+                 <property name="leftMargin">
+                  <number>0</number>
+                 </property>
+                 <property name="topMargin">
+                  <number>0</number>
+                 </property>
+                 <property name="rightMargin">
+                  <number>0</number>
+                 </property>
+                 <property name="bottomMargin">
+                  <number>0</number>
+                 </property>
+                 <property name="spacing">
+                  <number>8</number>
+                 </property>
+                 <item>
+                  <layout class="QGridLayout" name="PCAN_modeGrid">
+                   <property name="horizontalSpacing">
+                    <number>8</number>
+                   </property>
+                   <property name="verticalSpacing">
+                    <number>6</number>
+                   </property>
+                   <item row="0" column="0">
+                    <widget class="QLabel" name="PCAN_modeLabel">
+                     <property name="text">
+                      <string>Mode:</string>
+                     </property>
+                    </widget>
+                   </item>
+                   <item row="0" column="1">
+                    <widget class="QComboBox" name="PCAN_modeBox" />
+                   </item>
+                   <item row="1" column="0">
+                    <widget class="QLabel" name="PCAN_clockLabel">
+                     <property name="text">
+                      <string>Clock Frequency:</string>
+                     </property>
+                    </widget>
+                   </item>
+                   <item row="1" column="1">
+                    <widget class="QComboBox" name="PCAN_clockBox" />
+                   </item>
+                  </layout>
+                 </item>
+                 <item>
+                  <widget class="QGroupBox" name="PCAN_classicGroup">
+                   <property name="title">
+                    <string>Bit Timing</string>
+                   </property>
+                   <layout class="QVBoxLayout" name="PCAN_classicGroupLayout">
+                    <property name="spacing">
+                     <number>6</number>
+                    </property>
+                    <item>
+                     <layout class="QGridLayout" name="PCAN_classicGrid">
+                      <property name="horizontalSpacing">
+                       <number>8</number>
+                      </property>
+                      <property name="verticalSpacing">
+                       <number>6</number>
+                      </property>
+                      <item row="0" column="0">
+                       <widget class="QLabel" name="PCAN_baudLabel">
+                        <property name="text">
+                         <string>Bit Rate:</string>
+                        </property>
+                       </widget>
+                      </item>
+                      <item row="0" column="1">
+                       <widget class="QComboBox" name="PCAN_baudBox" />
+                      </item>
+                      <item row="1" column="0">
+                       <widget class="QLabel" name="PCAN_sampleLabel">
+                        <property name="text">
+                         <string>Sample Point:</string>
+                        </property>
+                       </widget>
+                      </item>
+                      <item row="1" column="1">
+                       <widget class="QComboBox" name="PCAN_sampleBox" />
+                      </item>
+                      <item row="2" column="0">
+                       <widget class="QLabel" name="PCAN_btr0Label">
+                        <property name="text">
+                         <string>BTR0:</string>
+                        </property>
+                       </widget>
+                      </item>
+                      <item row="2" column="1">
+                       <widget class="QLineEdit" name="PCAN_btr0Edit">
+                        <property name="maxLength">
+                         <number>4</number>
+                        </property>
+                        <property name="readOnly">
+                         <bool>true</bool>
+                        </property>
+                       </widget>
+                      </item>
+                      <item row="3" column="0">
+                       <widget class="QLabel" name="PCAN_btr1Label">
+                        <property name="text">
+                         <string>BTR1:</string>
+                        </property>
+                       </widget>
+                      </item>
+                      <item row="3" column="1">
+                       <widget class="QLineEdit" name="PCAN_btr1Edit">
+                        <property name="maxLength">
+                         <number>4</number>
+                        </property>
+                        <property name="readOnly">
+                         <bool>true</bool>
+                        </property>
+                       </widget>
+                      </item>
+                     </layout>
+                    </item>
+                    <item>
+                     <widget class="QTableWidget" name="PCAN_timingTable">
+                      <property name="minimumSize">
+                       <size>
+                        <width>0</width>
+                        <height>150</height>
+                       </size>
+                      </property>
+                      <property name="editTriggers">
+                       <set>QAbstractItemView::NoEditTriggers</set>
+                      </property>
+                      <property name="selectionMode">
+                       <enum>QAbstractItemView::SingleSelection</enum>
+                      </property>
+                      <property name="selectionBehavior">
+                       <enum>QAbstractItemView::SelectRows</enum>
+                      </property>
+                      <column>
+                       <property name="text">
+                        <string>BTR0</string>
+                       </property>
+                      </column>
+                      <column>
+                       <property name="text">
+                        <string>BTR1</string>
+                       </property>
+                      </column>
+                      <column>
+                       <property name="text">
+                        <string>Sample Point</string>
+                       </property>
+                      </column>
+                      <column>
+                       <property name="text">
+                        <string>tq</string>
+                       </property>
+                      </column>
+                      <column>
+                       <property name="text">
+                        <string>Nq</string>
+                       </property>
+                      </column>
+                      <column>
+                       <property name="text">
+                        <string>SJW</string>
+                       </property>
+                      </column>
+                     </widget>
+                    </item>
+                   </layout>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QGroupBox" name="PCAN_fdGroup">
+                   <property name="title">
+                    <string>CAN FD Bit Timing</string>
+                   </property>
+                   <layout class="QVBoxLayout" name="PCAN_fdGroupLayout">
+                    <property name="spacing">
+                     <number>6</number>
+                    </property>
+                    <item>
+                     <layout class="QGridLayout" name="PCAN_fdGrid">
+                      <property name="horizontalSpacing">
+                       <number>8</number>
+                      </property>
+                      <property name="verticalSpacing">
+                       <number>6</number>
+                      </property>
+                      <item row="0" column="0">
+                       <widget class="QLabel" name="PCAN_fdNomLabel">
+                        <property name="text">
+                         <string>Nominal Bit Rate:</string>
+                        </property>
+                       </widget>
+                      </item>
+                      <item row="0" column="1">
+                       <widget class="QComboBox" name="PCAN_fdNomBaudBox" />
+                      </item>
+                      <item row="1" column="0">
+                       <widget class="QLabel" name="PCAN_fdNomSampleLabel">
+                        <property name="text">
+                         <string>Nominal Sample Point:</string>
+                        </property>
+                       </widget>
+                      </item>
+                      <item row="1" column="1">
+                       <widget class="QComboBox" name="PCAN_fdNomSampleBox" />
+                      </item>
+                      <item row="2" column="0">
+                       <widget class="QLabel" name="PCAN_fdDataLabel">
+                        <property name="text">
+                         <string>Data Bit Rate:</string>
+                        </property>
+                       </widget>
+                      </item>
+                      <item row="2" column="1">
+                       <widget class="QComboBox" name="PCAN_fdDataBaudBox" />
+                      </item>
+                      <item row="3" column="0">
+                       <widget class="QLabel" name="PCAN_fdDataSampleLabel">
+                        <property name="text">
+                         <string>Data Sample Point:</string>
+                        </property>
+                       </widget>
+                      </item>
+                      <item row="3" column="1">
+                       <widget class="QComboBox" name="PCAN_fdDataSampleBox" />
+                      </item>
+                      <item row="4" column="0">
+                       <widget class="QLabel" name="PCAN_fdBitrateLabel">
+                        <property name="text">
+                         <string>Bit Timing String:</string>
+                        </property>
+                       </widget>
+                      </item>
+                      <item row="4" column="1">
+                       <widget class="QPlainTextEdit" name="PCAN_fdBitrateEdit">
+                        <property name="minimumSize"><size><width>0</width><height>84</height></size></property><property name="maximumSize"><size><width>16777215</width><height>84</height></size></property><property name="verticalScrollBarPolicy"><enum>Qt::ScrollBarAlwaysOff</enum></property><property name="horizontalScrollBarPolicy"><enum>Qt::ScrollBarAlwaysOff</enum></property><property name="undoRedoEnabled"><bool>false</bool></property><property name="readOnly"><bool>true</bool></property></widget>
+                      </item>
+                     </layout>
+                    </item>
+                    <item>
+                     <widget class="QLabel" name="PCAN_fdInfoLabel">
+                      <property name="text">
+                       <string notr="true" />
+                      </property>
+                      <property name="wordWrap">
+                       <bool>true</bool>
+                      </property>
+                     </widget>
+                    </item>
+                   </layout>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QGroupBox" name="PCAN_txGroup">
+                   <property name="title">
+                    <string>Transmit Settings</string>
+                   </property>
+                   <layout class="QGridLayout" name="PCAN_txGrid">
+                    <property name="horizontalSpacing">
+                     <number>8</number>
+                    </property>
+                    <property name="verticalSpacing">
+                     <number>6</number>
+                    </property>
+                    <item row="0" column="0">
+                     <widget class="QLabel" name="PCAN_txIdLabel">
+                      <property name="text">
+                       <string>Default Tx ID:</string>
+                      </property>
+                     </widget>
+                    </item>
+                    <item row="0" column="1">
+                     <widget class="QLineEdit" name="PCAN_txIdEdit">
+                      <property name="text">
+                       <string notr="true">0x100</string>
+                      </property>
+                     </widget>
+                    </item>
+                    <item row="1" column="0">
+                     <widget class="QLabel" name="PCAN_txExtLabel">
+                      <property name="text">
+                       <string>Extended Frame:</string>
+                      </property>
+                     </widget>
+                    </item>
+                    <item row="1" column="1">
+                     <widget class="QCheckBox" name="PCAN_txExtBox" />
+                    </item>
+                   </layout>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QLabel" name="PCAN_tipLabel">
+                   <property name="text">
+                    <string>Default Tx ID is used when sending raw data. Protocol rules can specify their own CAN ID.</string>
+                   </property>
+                   <property name="wordWrap">
+                    <bool>true</bool>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <spacer name="PCAN_verticalSpacer">
+                   <property name="orientation">
+                    <enum>Qt::Vertical</enum>
+                   </property>
+                   <property name="sizeHint" stdset="0">
+                    <size>
+                     <width>0</width>
+                     <height>0</height>
+                    </size>
+                   </property>
+                  </spacer>
+                 </item>
+                </layout>
+               </widget>
+              </widget>
+             </item>
+            </layout>
+           </widget>
        </widget>
       </item>
       <item>
@@ -1250,8 +1660,7 @@ you can change the remote address and port on the fly.</string>
       </item>
      </layout>
     </widget>
-   </item>
-  </layout>
+   </widget></item></layout>
  </widget>
  <customwidgets>
   <customwidget>
@@ -1261,6 +1670,6 @@ you can change the remote address and port on the fly.</string>
    <container>1</container>
   </customwidget>
  </customwidgets>
- <resources/>
- <connections/>
+ <resources />
+ <connections />
 </ui>

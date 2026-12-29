@@ -14,6 +14,12 @@
 #include <QUdpSocket>
 #include <QDataStream>
 #include <QDebug>
+#include <QMutex>
+#include <QMutexLocker>
+#include <QFuture>
+#include "protocol.h"
+
+class PcanBackend;
 
 class Connection : public QObject
 {
@@ -28,7 +34,8 @@ public:
         BLE_Peripheral,
         TCP_Client,
         TCP_Server,
-        UDP
+        UDP,
+        PCAN = 8 // Windows only, PEAK PCAN-Basic
     };
     Q_ENUM(Type)
 
@@ -76,7 +83,18 @@ public:
         bool operator==(const NetworkArgument& other) const;
     };
 
+    struct PCANArgument
+    {
+        quint16 channel = 0x51; // PCAN_USBBUS1
+        quint32 baudRate = 0x001C; // PCAN_BAUD_500K
+        bool fd = false;
+        QString fdBitrate;
+        quint32 txId = 0x100;
+        bool txExtended = false;
+    };
+
     explicit Connection(QObject *parent = nullptr);
+    ~Connection() override;
 
     // general
     Type type();
@@ -89,11 +107,16 @@ public:
     static QString getTypeName(Type type);
     static const QMap<Connection::Type, QLatin1String>& getTypeNameMap();
     QStringList getErrorStringList() const;
+#ifdef Q_OS_WIN
+    static bool PCAN_isAvailable();
+    static QStringList PCAN_channelList();
+#endif
 
     // connection
     SerialPortArgument getSerialPortArgument();
     BTArgument getBTArgument();
     NetworkArgument getNetworkArgument(bool fillLocalAddress = true, bool fillLocalPort = true);
+    PCANArgument getPCANArgument();
     static QStringList arg2StringList(const SerialPortArgument& arg);
     static QStringList arg2StringList(const BTArgument& arg);
     static QStringList arg2StringList(const NetworkArgument& arg);
@@ -105,6 +128,7 @@ public:
     QByteArray readAll();
     qint64 write(const char *data, qint64 len);
     qint64 write(const QByteArray &data);
+    qint64 writeCanFrame(const CanFrame &frame);
 
     // SerialPort
     QSerialPort::PinoutSignals SP_pinoutSignals();
@@ -141,6 +165,7 @@ public slots:
     void setArgument(Connection::SerialPortArgument arg);
     void setArgument(Connection::BTArgument arg);
     void setArgument(Connection::NetworkArgument arg);
+    void setArgument(Connection::PCANArgument arg);
     void open(); // async
     bool reopen(); // async, return false if no argument is stored in the previous connection
     void close(bool forced = false); // async
@@ -200,6 +225,21 @@ private:
     QSerialPort::PinoutSignals m_SP_lastSignals;
     QList<QSerialPort::SerialPortError> m_SP_ignoredErrorList;
 
+#ifdef Q_OS_WIN
+    PcanBackend* m_pcan = nullptr;
+    QTimer* m_pcanTimer = nullptr;
+    QMutex m_pcanMutex;
+    bool m_pcanBusy = false;
+    bool m_pcanOpenPending = false;
+    int m_pcanGeneration = 0;
+    QFuture<QPair<bool, QString>> m_pcanInitFuture;
+    QFuture<void> m_pcanCloseFuture;
+    bool m_lastPCANArgumentValid = false;
+    PCANArgument m_currPCANArgument, m_lastPCANArgument;
+    void PCAN_poll();
+    void PCAN_finishBusy();
+#endif
+
     QByteArray m_buf;
 
     bool m_isCollectingErrorString = false;
@@ -230,6 +270,8 @@ signals:
     // for TCP_Server
     void TCP_clientConnected();
     void TCP_clientDisconnected();
+    void canFrameReceived(const CanFrame& frame);
+    void canFrameSent(const CanFrame& frame);
 private slots:
     void onReadyRead();
     void onErrorOccurred();
