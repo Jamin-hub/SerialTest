@@ -8,6 +8,7 @@
 #include <QMenu>
 #include <QWidgetAction>
 #include <QToolButton>
+#include <QElapsedTimer>
 #include <algorithm>
 
 PlotTab::PlotTab(QWidget *parent) :
@@ -206,7 +207,17 @@ void PlotTab::changeGraphNum(int newNum)
         delta = -delta;
         for(int i = 0; i < delta; i++)
             ui->qcpWidget->removeGraph(ui->qcpWidget->graphCount() - 1);
-        m_protoChannels.clear();
+        // Only drop the protocol channel mappings that pointed at removed
+        // graphs; keeping the remaining ones avoids recreating (and re-raising
+        // Data Num for) channels that are still on screen.
+        const int remaining = ui->qcpWidget->graphCount();
+        for(auto it = m_protoChannels.begin(); it != m_protoChannels.end(); )
+        {
+            if(it.value() >= remaining)
+                it = m_protoChannels.erase(it);
+            else
+                ++it;
+        }
     }
 }
 
@@ -452,12 +463,23 @@ void PlotTab::processData()
     if(plotBuf->isEmpty())
         return;
 
-    while((i = plotBuf->indexOf(plotFrameSeparator)) != -1)
+    // Parse in bounded slices and remove consumed text once. The old loop
+    // called processEvents() and plotBuf->remove(0, ...) for every line,
+    // which became quadratic and froze the UI on large bursts.
+    int consumed = 0;
+    int processed = 0;
+    const int maxFramesPerTick = 2000;
+    QElapsedTimer sliceTimer;
+    sliceTimer.start();
+    while(processed < maxFramesPerTick && sliceTimer.elapsed() < 15)
     {
+        i = plotBuf->indexOf(plotFrameSeparator, consumed);
+        if(i < 0)
+            break;
         hasData = true;
-        dataList = ((QString)(plotBuf->left(i))).split(plotDataSeparator);
-        // qDebug() << dataList;
-        plotBuf->remove(0, i + plotFrameSeparator.length());
+        dataList = plotBuf->mid(consumed, i - consumed).split(plotDataSeparator);
+        consumed = i + plotFrameSeparator.length();
+        ++processed;
         plotCounter++;
         if(!plotClearFlag.isEmpty() && dataList[0] == plotClearFlag)
         {
@@ -481,9 +503,9 @@ void PlotTab::processData()
             for(i = 0; i < ui->plot_dataNumBox->value() && i < dataList.length(); i++)
                 ui->qcpWidget->graph(i)->addData(currKey, toDouble(dataList[i]));
         }
-        QApplication::processEvents();
-
     }
+    if(consumed > 0)
+        plotBuf->remove(0, consumed);
     if(!hasData)
     {
         if(plotBuf->size() > 1024 * 1024 * 256) // 256MB threshold
@@ -669,6 +691,24 @@ void PlotTab::setSourceChecked(const QString &source, bool checked, bool exclusi
 void PlotTab::notifyDataSourcesChanged()
 {
     clearGraph();
+    if(!hasRawDataSource())
+    {
+        // When selecting protocol channels, make sure Data Num is large enough
+        // to show all of them. This happens only when the selection changes,
+        // so a manual reduction afterwards is respected.
+        int protoCount = 0;
+        for(const QString &src : m_selectedSources)
+        {
+            if(src.startsWith("proto:"))
+                ++protoCount;
+        }
+        if(protoCount > ui->plot_dataNumBox->value())
+        {
+            ui->plot_dataNumBox->blockSignals(true);
+            ui->plot_dataNumBox->setValue(protoCount);
+            ui->plot_dataNumBox->blockSignals(false);
+        }
+    }
     for(const QString &src : m_selectedSources)
     {
         if(src.startsWith("proto:"))
@@ -704,6 +744,11 @@ int PlotTab::ensureProtoGraph(const QString &sourceKey, const QString &label)
     }
     if(graphIndex < 0)
     {
+        // Data Num is the curve budget. Never allocate beyond it and never
+        // overwrite the spin box here: doing so made incoming protocol frames
+        // keep bumping the value, so the user could only increase it.
+        if(ui->qcpWidget->graphCount() >= ui->plot_dataNumBox->value())
+            return -1;
         graphIndex = ui->qcpWidget->graphCount();
         ui->qcpWidget->addGraph();
     }
@@ -719,10 +764,6 @@ int PlotTab::ensureProtoGraph(const QString &sourceKey, const QString &label)
         graph->setName(label);
     }
     m_protoChannels.insert(sourceKey, graphIndex);
-    ui->plot_dataNumBox->blockSignals(true);
-    ui->plot_dataNumBox->setMaximum(qMax(ui->plot_dataNumBox->maximum(), ui->qcpWidget->graphCount()));
-    ui->plot_dataNumBox->setValue(ui->qcpWidget->graphCount());
-    ui->plot_dataNumBox->blockSignals(false);
     return graphIndex;
 }
 

@@ -626,21 +626,25 @@ void MainWindow::readData()
     if(newData.isEmpty())
         return;
 
+    const bool isPcan = (IOConnection->type() == Connection::PCAN);
     Metadata metadata(rawReceivedData.length(), newData.length(), QDateTime::currentMSecsSinceEpoch());
     if(m_mergeTimestamp && !RxMetadata.isEmpty() && metadata.timestamp - RxMetadata.last().timestamp < m_timestampInterval)
         RxMetadata.last().len += metadata.len;
     else
     {
         RxMetadata.append(metadata);
-        RxUIMetadataBuf += metadata;
+        if(!isPcan)
+            RxUIMetadataBuf += metadata;
     }
 
     rawReceivedData += newData;
     m_RxCount += newData.length();
-    updateRxTxLen(true, false);
-    RxUIBuf += newData;
-    if(IOConnection->type() != Connection::PCAN)
+    m_rxLabelDirty = true;
+    if(!isPcan)
     {
+        // CAN payloads are shown in the CAN tables/trace; feeding every byte
+        // into the serial text log as well wasted huge amounts of UI time.
+        RxUIBuf += newData;
         protocolRxData += newData;
         if(protocolTab)
             protocolTab->onRawDataReceived(newData);
@@ -728,6 +732,11 @@ void MainWindow::sendData(const QByteArray& data)
 // maybe standalone decoder?
 void MainWindow::updateRxUI()
 {
+    if(m_rxLabelDirty)
+    {
+        m_rxLabelDirty = false;
+        updateRxTxLen(true, false);
+    }
     if(RxUIBuf.isEmpty())
         return;
     if(dataTab->getRxRealtimeState())

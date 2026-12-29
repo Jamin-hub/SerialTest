@@ -5,6 +5,8 @@
 
 #include <QApplication>
 #include <QTextBlock>
+#include <QPlainTextEdit>
+#include <QFontMetrics>
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QTextCharFormat>
@@ -38,6 +40,8 @@
 #include <QStyledItemDelegate>
 #include <QStyleOptionViewItem>
 #include <QScopedValueRollback>
+
+static const int kLogMaxChars = 300000;
 
 namespace
 {
@@ -151,6 +155,26 @@ bool parseHexBytes(const QString &text, QByteArray *out)
         *out = QByteArray::fromHex(hex.toLatin1());
     return true;
 }
+
+// Hex display is wrapped into short lines: a single multi-megabyte line makes
+// QPlainTextEdit's layout extremely slow and also prevents per-line trimming.
+QString hexDumpText(const QByteArray &raw, int bytesPerLine = 32)
+{
+    if(raw.isEmpty())
+        return QString();
+    const int lineLen = bytesPerLine * 3 - 1;
+    QString out;
+    out.reserve(raw.size() * 3 + raw.size() / bytesPerLine + 1);
+    for(int off = 0; off < raw.size(); off += bytesPerLine)
+    {
+        if(off > 0)
+            out += QStringLiteral("\n  ");
+        const QByteArray chunk = raw.mid(off, bytesPerLine);
+        const QString hex = QString::fromLatin1(chunk.toHex(' '));
+        out += hex.left(qMin(lineLen, hex.size()));
+    }
+    return out;
+}
 } // namespace
 
 DataTab::DataTab(QByteArray* RxBuf, QVector<Metadata>* RxMetadataBuf, QByteArray* TxBuf, QWidget *parent) :
@@ -163,9 +187,9 @@ DataTab::DataTab(QByteArray* RxBuf, QVector<Metadata>* RxMetadataBuf, QByteArray
     ui->setupUi(this);
     repeatTimer = new QTimer();
     RxSlider = ui->logEdit->verticalScrollBar();
-    ui->logEdit->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    ui->logEdit->setLineWrapMode(QPlainTextEdit::NoWrap);
     ui->logEdit->document()->setMaximumBlockCount(6000); // bound UI document size
-    connect(ui->logEdit, &QTextEdit::selectionChanged, this, &DataTab::onLogSelectionChanged);
+    connect(ui->logEdit, &QPlainTextEdit::selectionChanged, this, &DataTab::onLogSelectionChanged);
 
     ui->dataDisplayCard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     ui->dataStack->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
@@ -206,7 +230,10 @@ DataTab::DataTab(QByteArray* RxBuf, QVector<Metadata>* RxMetadataBuf, QByteArray
     ui->data_flowControlBox->setMinimumWidth(136);
     ui->data_encodingBox->setMinimumWidth(232);
 
-    // CAN frame tables (PCAN-View style), adaptive columns with the Data column taking the remaining width
+    // CAN frame tables (PCAN-View style). Use fixed/interactive widths rather
+    // than ResizeToContents for the live receive tables: Qt recalculating the
+    // width of every column for every incoming frame was the main cause of UI
+    // stalls under high bus load. The Data column takes the remaining width.
     for(QTableWidget *table : {ui->canRxTable, ui->canTxTable})
     {
         table->horizontalHeader()->setMinimumHeight(32);
@@ -217,18 +244,35 @@ DataTab::DataTab(QByteArray* RxBuf, QVector<Metadata>* RxMetadataBuf, QByteArray
         table->setSelectionBehavior(QAbstractItemView::SelectRows);
         table->setSelectionMode(QAbstractItemView::SingleSelection);
     }
+    const QFontMetrics canFm = ui->canRxTable->fontMetrics();
+    auto canWidth = [&canFm](QTableWidget *table, int col, const QString &sample)
+    {
+        const QString header = table->horizontalHeaderItem(col) ? table->horizontalHeaderItem(col)->text() : QString();
+        return qMax(56, qMax(canFm.horizontalAdvance(sample), canFm.horizontalAdvance(header)) + 32);
+    };
+    QHeaderView *rxHeader = ui->canRxTable->horizontalHeader();
     for(int c : {0, 1, 2, 4, 5})
-        ui->canRxTable->horizontalHeader()->setSectionResizeMode(c, QHeaderView::ResizeToContents);
-    ui->canRxTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
-    for(int c : {0, 1, 2, 4, 5, 6})
-        ui->canTxTable->horizontalHeader()->setSectionResizeMode(c, QHeaderView::ResizeToContents);
-    ui->canTxTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
-    ui->canTxTable->horizontalHeader()->setSectionResizeMode(7, QHeaderView::Stretch);
+        rxHeader->setSectionResizeMode(c, QHeaderView::Interactive);
+    rxHeader->setSectionResizeMode(3, QHeaderView::Stretch);
+    ui->canRxTable->setColumnWidth(0, canWidth(ui->canRxTable, 0, QStringLiteral("00000000h")));
+    ui->canRxTable->setColumnWidth(1, canWidth(ui->canRxTable, 1, QStringLiteral("CAN FD Ext RTR")));
+    ui->canRxTable->setColumnWidth(2, canWidth(ui->canRxTable, 2, QStringLiteral("64")));
+    ui->canRxTable->setColumnWidth(4, canWidth(ui->canRxTable, 4, QStringLiteral("9999 ms")));
+    ui->canRxTable->setColumnWidth(5, canWidth(ui->canRxTable, 5, QStringLiteral("999999")));
+    QHeaderView *txHeader = ui->canTxTable->horizontalHeader();
+    for(int c : {0, 1, 2, 5})
+        txHeader->setSectionResizeMode(c, QHeaderView::Interactive);
+    txHeader->setSectionResizeMode(3, QHeaderView::Stretch);
+    txHeader->setSectionResizeMode(7, QHeaderView::Stretch);
     // Give Period and Trigger enough room to read and edit comfortably.
-    ui->canTxTable->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Fixed);
-    ui->canTxTable->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Fixed);
-    ui->canTxTable->setColumnWidth(4, 84);
-    ui->canTxTable->setColumnWidth(6, 84);
+    txHeader->setSectionResizeMode(4, QHeaderView::Fixed);
+    txHeader->setSectionResizeMode(6, QHeaderView::Fixed);
+    ui->canTxTable->setColumnWidth(0, canWidth(ui->canTxTable, 0, QStringLiteral("00000000h")));
+    ui->canTxTable->setColumnWidth(1, canWidth(ui->canTxTable, 1, QStringLiteral("CAN FD Ext RTR")));
+    ui->canTxTable->setColumnWidth(2, canWidth(ui->canTxTable, 2, QStringLiteral("64")));
+    ui->canTxTable->setColumnWidth(5, canWidth(ui->canTxTable, 5, QStringLiteral("999999")));
+    ui->canTxTable->setColumnWidth(4, qMax(84, canWidth(ui->canTxTable, 4, QStringLiteral("9999 ms"))));
+    ui->canTxTable->setColumnWidth(6, qMax(84, canWidth(ui->canTxTable, 6, QStringLiteral("Manual"))));
     ui->canTxTable->setEditTriggers(QAbstractItemView::DoubleClicked
                                    | QAbstractItemView::EditKeyPressed
                                    | QAbstractItemView::AnyKeyPressed);
@@ -238,6 +282,10 @@ DataTab::DataTab(QByteArray* RxBuf, QVector<Metadata>* RxMetadataBuf, QByteArray
     m_canTxTimer = new QTimer(this);
     m_canTxTimer->setInterval(5);
     connect(m_canTxTimer, &QTimer::timeout, this, &DataTab::onCanTxTimer);
+    m_canFlushTimer = new QTimer(this);
+    m_canFlushTimer->setSingleShot(true);
+    m_canFlushTimer->setInterval(30);
+    connect(m_canFlushTimer, &QTimer::timeout, this, &DataTab::flushCanFrames);
     ui->canTxTable->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(ui->canTxTable, &QTableWidget::customContextMenuRequested, this, &DataTab::onCanTxContextMenu);
 
@@ -275,9 +323,21 @@ DataTab::DataTab(QByteArray* RxBuf, QVector<Metadata>* RxMetadataBuf, QByteArray
             m_canTraceTable->setSelectionBehavior(QAbstractItemView::SelectRows);
             m_canTraceTable->setSelectionMode(QAbstractItemView::SingleSelection);
             m_canTraceTable->setAlternatingRowColors(false);
+            QHeaderView *traceHeader = m_canTraceTable->horizontalHeader();
             for(int c : {0, 1, 2, 3, 4})
-                m_canTraceTable->horizontalHeader()->setSectionResizeMode(c, QHeaderView::ResizeToContents);
-            m_canTraceTable->horizontalHeader()->setSectionResizeMode(5, QHeaderView::Stretch);
+                traceHeader->setSectionResizeMode(c, QHeaderView::Interactive);
+            traceHeader->setSectionResizeMode(5, QHeaderView::Stretch);
+            const QFontMetrics traceFm = m_canTraceTable->fontMetrics();
+            auto traceWidth = [&](int col, const QString &sample)
+            {
+                const QString header = m_canTraceTable->horizontalHeaderItem(col) ? m_canTraceTable->horizontalHeaderItem(col)->text() : QString();
+                return qMax(56, qMax(traceFm.horizontalAdvance(sample), traceFm.horizontalAdvance(header)) + 32);
+            };
+            m_canTraceTable->setColumnWidth(0, traceWidth(0, QStringLiteral("00:00:00.000")));
+            m_canTraceTable->setColumnWidth(1, traceWidth(1, QString::fromUtf8("← Rx")));
+            m_canTraceTable->setColumnWidth(2, traceWidth(2, QStringLiteral("00000000h")));
+            m_canTraceTable->setColumnWidth(3, traceWidth(3, QStringLiteral("CAN FD Ext RTR")));
+            m_canTraceTable->setColumnWidth(4, traceWidth(4, QStringLiteral("64")));
             traceLayout->addWidget(m_canTraceTable);
             m_canModeTabs->addTab(tracePage, tr("Trace"));
             QPushButton *clearCanLogButton = new QPushButton(tr("Clear CAN Log"), m_canModeTabs);
@@ -445,6 +505,7 @@ void DataTab::on_receivedClearButton_clicked()
     emit clearReceivedData();
     emit clearSendedData();
     m_logEntries.clear();
+    m_logEntryBytes = 0;
     rebuildLog();
     clearCanTables();
     emit clearGraph();
@@ -692,13 +753,13 @@ QColor DataTab::logTimestampColor(bool sent) const
 QString DataTab::logBody(const LogEntry &entry) const
 {
     if(entry.sent)
-        return isSendedDataHex ? entry.raw.toHex(' ') : entry.text;
+        return isSendedDataHex ? hexDumpText(entry.raw) : entry.text;
     if(isReceivedDataHex)
-        return entry.raw.toHex(' ');
+        return hexDumpText(entry.raw);
     return entry.text;
 }
 
-void DataTab::appendLogToDocument(bool sent, qint64 timestamp, bool withTimestamp, const QString &text, bool forceNewLine)
+void DataTab::appendLogToDocument(bool sent, qint64 timestamp, bool withTimestamp, const QString &text, bool forceNewLine, bool arrowEveryLine)
 {
     if(text.isEmpty())
         return;
@@ -748,7 +809,7 @@ void DataTab::appendLogToDocument(bool sent, qint64 timestamp, bool withTimestam
             bf.setProperty(QTextFormat::UserProperty, dirValue);
             cur.setBlockFormat(bf);
         }
-        const bool needArrow = (i > 0 || needFirstArrow) && !line.isEmpty();
+        const bool needArrow = (i > 0 ? arrowEveryLine : needFirstArrow) && !line.isEmpty();
         if(needArrow)
             cur.insertText(arrow, arrowFmt);
         if(i == 0 && withTimestamp)
@@ -763,15 +824,73 @@ void DataTab::appendLogEntryVisual(const LogEntry &entry, bool forceNewLine)
     const QString body = logBody(entry);
     const bool withTs = RxTimestampEnabled;
     const bool newLine = forceNewLine || entry.sent || withTs;
-    appendLogToDocument(entry.sent, entry.timestamp, withTs, body, newLine);
+    const bool isHex = entry.sent ? isSendedDataHex : isReceivedDataHex;
+    appendLogToDocument(entry.sent, entry.timestamp, withTs, body, newLine, !isHex);
 }
 
 void DataTab::appendLogEntry(const LogEntry &entry, bool forceNewLine)
 {
     m_logEntries.append(entry);
+    m_logEntryBytes += entry.raw.size();
+    int drop = 0;
     if(m_logEntries.size() > 6000)
-        m_logEntries.remove(0, m_logEntries.size() - 5000);
+        drop = m_logEntries.size() - 5000;
+    const qint64 maxEntryBytes = 8 * 1024 * 1024;
+    int dropBytes = 0;
+    if(m_logEntryBytes > maxEntryBytes)
+    {
+        qint64 bytes = m_logEntryBytes;
+        while(dropBytes < m_logEntries.size() - 1 && bytes > maxEntryBytes / 2)
+        {
+            bytes -= m_logEntries.at(dropBytes).raw.size();
+            ++dropBytes;
+        }
+    }
+    drop = qMax(drop, dropBytes);
+    if(drop > 0)
+    {
+        for(int i = 0; i < drop; ++i)
+            m_logEntryBytes -= m_logEntries.at(i).raw.size();
+        m_logEntries.remove(0, drop);
+    }
     appendLogEntryVisual(entry, forceNewLine);
+}
+
+void DataTab::trimLogDocument(int maxChars)
+{
+    // QTextDocument's block limit alone does not bound a single huge block
+    // (e.g. HEX output without newlines). Drop whole leading blocks, then trim
+    // characters from the first block if one block alone is still too large.
+    QTextDocument *doc = ui->logEdit->document();
+    if(!doc || doc->characterCount() <= maxChars)
+        return;
+    QTextCursor cur(doc);
+    cur.beginEditBlock();
+    while(doc->characterCount() > maxChars && doc->blockCount() > 1)
+    {
+        const int target = doc->characterCount() - maxChars;
+        QTextBlock b = doc->firstBlock();
+        int removed = 0;
+        while(b.next().isValid() && removed < target)
+        {
+            removed += b.length();
+            b = b.next();
+        }
+        const int cut = b.position();
+        if(cut <= 0)
+            break;
+        cur.setPosition(0);
+        cur.setPosition(cut, QTextCursor::KeepAnchor);
+        cur.removeSelectedText();
+    }
+    while(doc->characterCount() > maxChars && doc->blockCount() == 1)
+    {
+        const int over = doc->characterCount() - maxChars;
+        cur.setPosition(0);
+        cur.setPosition(over, QTextCursor::KeepAnchor);
+        cur.removeSelectedText();
+    }
+    cur.endEditBlock();
 }
 
 void DataTab::rebuildLog()
@@ -784,8 +903,14 @@ void DataTab::rebuildLog()
     const bool undoEnabled = doc->isUndoRedoEnabled();
     doc->setUndoRedoEnabled(false);
     ui->logEdit->clear();
-    for(const LogEntry &entry : qAsConst(m_logEntries))
-        appendLogEntryVisual(entry);
+    {
+        QTextCursor batch(doc);
+        batch.beginEditBlock();
+        for(const LogEntry &entry : qAsConst(m_logEntries))
+            appendLogEntryVisual(entry);
+        batch.endEditBlock();
+    }
+    trimLogDocument(kLogMaxChars);
     doc->setUndoRedoEnabled(undoEnabled);
     ui->logEdit->setUpdatesEnabled(true);
     ui->logEdit->blockSignals(false);
@@ -803,6 +928,9 @@ void DataTab::clearLogDirection(bool sent)
             keep.append(entry);
     }
     m_logEntries = keep;
+    m_logEntryBytes = 0;
+    for(const LogEntry &e : qAsConst(m_logEntries))
+        m_logEntryBytes += e.raw.size();
     rebuildLog();
 }
 
@@ -894,8 +1022,15 @@ void DataTab::appendSendedData(const QByteArray& data)
     entry.timestamp = QDateTime::currentMSecsSinceEpoch();
     entry.raw = data;
     entry.text = dataCodec ? dataCodec->toUnicode(data) : QString::fromLatin1(data);
-    m_logEntries.append(entry);
-    appendLogEntryVisual(entry, true);
+    ui->logEdit->setUpdatesEnabled(false);
+    {
+        QTextCursor batch(ui->logEdit->document());
+        batch.beginEditBlock();
+        appendLogEntry(entry, true);
+        batch.endEditBlock();
+    }
+    trimLogDocument(kLogMaxChars);
+    ui->logEdit->setUpdatesEnabled(true);
     RxSlider->setValue(RxSlider->maximum());
 }
 
@@ -912,6 +1047,14 @@ void DataTab::appendReceivedData(const QByteArray &data, const QVector<Metadata>
         return QDateTime::currentMSecsSinceEpoch();
     };
 
+    // Batch all document edits of one update tick into a single edit block
+    // with repaints suspended; per-entry cursor edits with live updates made
+    // QPlainTextEdit layout the document thousands of times per burst.
+    QTextDocument *logDoc = ui->logEdit->document();
+    ui->logEdit->setUpdatesEnabled(false);
+    QTextCursor batchCursor(logDoc);
+    batchCursor.beginEditBlock();
+
     if(isReceivedDataHex)
     {
         qint64 offset = 0;
@@ -927,7 +1070,7 @@ void DataTab::appendReceivedData(const QByteArray &data, const QVector<Metadata>
                 entry.sent = false;
                 entry.timestamp = item.timestamp;
                 entry.raw = dataItem;
-                entry.text = dataItem.toHex(' ');
+                entry.text = hexDumpText(dataItem);
                 appendLogEntry(entry, true);
             }
         }
@@ -938,7 +1081,7 @@ void DataTab::appendReceivedData(const QByteArray &data, const QVector<Metadata>
             entry.sent = false;
             entry.timestamp = nextTimestamp();
             entry.raw = dataItem;
-            entry.text = dataItem.toHex(' ');
+            entry.text = hexDumpText(dataItem);
             appendLogEntry(entry, RxTimestampEnabled);
         }
         RxHexCounter += dataItem.length();
@@ -986,6 +1129,12 @@ void DataTab::appendReceivedData(const QByteArray &data, const QVector<Metadata>
         }
     }
 
+    batchCursor.endEditBlock();
+    trimLogDocument(kLogMaxChars);
+    ui->logEdit->setUpdatesEnabled(true);
+
+    if(textCursor.position() > logDoc->characterCount())
+        textCursor = QTextCursor(logDoc);
     ui->logEdit->setTextCursor(textCursor);
     if(!ui->receivedLatestBox->isChecked())
         RxSlider->setSliderPosition(sliderPos);
@@ -1091,17 +1240,10 @@ void DataTab::appendCanRow(QTableWidget *table, QHash<quint64, int> &rows, QHash
     table->item(row, 5)->setText(QString::number(ok ? count + 1 : 1));
 }
 
-void DataTab::appendCanTraceRow(const CanFrame &frame, bool sent)
+void DataTab::fillCanTraceRow(int row, const CanFrame &frame, bool sent)
 {
     if(!m_canTraceTable)
         return;
-    const int maxRows = 5000;
-    QScrollBar *sb = m_canTraceTable->verticalScrollBar();
-    const bool atBottom = (!sb || sb->value() >= sb->maximum() - 2);
-    if(m_canTraceTable->rowCount() >= maxRows)
-        m_canTraceTable->removeRow(0);
-    const int row = m_canTraceTable->rowCount();
-    m_canTraceTable->insertRow(row);
     const qint64 ts = frame.timestamp ? frame.timestamp : QDateTime::currentMSecsSinceEpoch();
     const QString timeText = QDateTime::fromMSecsSinceEpoch(ts).toString("HH:mm:ss.zzz");
     const QString dirText = sent ? QStringLiteral("→ Tx") : QStringLiteral("← Rx");
@@ -1123,23 +1265,83 @@ void DataTab::appendCanTraceRow(const CanFrame &frame, bool sent)
     m_canTraceTable->setItem(row, 3, typeItem);
     m_canTraceTable->setItem(row, 4, lenItem);
     m_canTraceTable->setItem(row, 5, dataItem);
-    if(atBottom)
-        m_canTraceTable->scrollToBottom();
+}
+
+void DataTab::flushCanFrames()
+{
+    if(m_pendingCanFrames.isEmpty())
+        return;
+    const QVector<PendingCanFrame> pending = m_pendingCanFrames;
+    m_pendingCanFrames.clear();
+
+    if(m_canTraceTable)
+    {
+        const int maxRows = 5000;
+        const int first = pending.size() > maxRows ? pending.size() - maxRows : 0;
+        const int incoming = pending.size() - first;
+        QScrollBar *sb = m_canTraceTable->verticalScrollBar();
+        const bool atBottom = (!sb || sb->value() >= sb->maximum() - 2);
+        const int excess = qMax(0, m_canTraceTable->rowCount() + incoming - maxRows);
+        m_canTraceTable->setUpdatesEnabled(false);
+        if(excess > 0)
+            m_canTraceTable->model()->removeRows(0, excess);
+        const int base = m_canTraceTable->rowCount();
+        if(incoming > 0)
+        {
+            m_canTraceTable->model()->insertRows(base, incoming);
+            for(int i = 0; i < incoming; ++i)
+                fillCanTraceRow(base + i, pending.at(first + i).frame, pending.at(first + i).sent);
+        }
+        m_canTraceTable->setUpdatesEnabled(true);
+        if(atBottom && m_canTraceTable->isVisible())
+            m_canTraceTable->scrollToBottom();
+    }
+
+    bool hasRx = false;
+    for(const PendingCanFrame &p : pending)
+        if(!p.sent)
+        {
+            hasRx = true;
+            break;
+        }
+    if(hasRx && ui->canRxTable)
+    {
+        ui->canRxTable->setUpdatesEnabled(false);
+        for(const PendingCanFrame &p : pending)
+            if(!p.sent)
+                appendCanRow(ui->canRxTable, m_canRxRows, m_canRxLastMs, p.frame, false);
+        ui->canRxTable->setUpdatesEnabled(true);
+    }
 }
 
 void DataTab::appendCanFrame(const CanFrame &frame, bool sent)
 {
-    appendCanTraceRow(frame, sent);
+    // High bus load can deliver thousands of frames per second. Updating the
+    // table widgets synchronously for every frame froze the UI, so UI work is
+    // coalesced and applied in batches by flushCanFrames().
     if(sent)
+    {
+        // Transmit rows are edited/added interactively; keep them immediate so
+        // the context menu and table edits stay synchronous.
         appendCanRow(ui->canTxTable, m_canTxRows, m_canTxLastMs, frame, true);
-    else
-        appendCanRow(ui->canRxTable, m_canRxRows, m_canRxLastMs, frame, false);
+    }
+    PendingCanFrame pending;
+    pending.frame = frame;
+    pending.sent = sent;
+    m_pendingCanFrames.append(pending);
+    if(m_pendingCanFrames.size() >= 20000)
+        flushCanFrames(); // bound memory under extreme bursts
+    else if(m_canFlushTimer && !m_canFlushTimer->isActive())
+        m_canFlushTimer->start();
 }
 
 void DataTab::clearCanLog()
 {
     // Clears the receive log and trace history while keeping the user's
     // configured transmit frames (and any cyclic sends) intact.
+    m_pendingCanFrames.clear();
+    if(m_canFlushTimer)
+        m_canFlushTimer->stop();
     if(ui->canRxTable)
         ui->canRxTable->setRowCount(0);
     m_canRxRows.clear();
@@ -1160,6 +1362,9 @@ void DataTab::clearCanLog()
 
 void DataTab::clearCanTables()
 {
+    m_pendingCanFrames.clear();
+    if(m_canFlushTimer)
+        m_canFlushTimer->stop();
     if(ui->canRxTable)
         ui->canRxTable->setRowCount(0);
     {

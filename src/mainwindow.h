@@ -104,6 +104,7 @@ private:
     QByteArray protocolRxData;
     QVector<Metadata> RxMetadata;
     qint64 m_RxCount = 0;
+    bool m_rxLabelDirty = false;
     QByteArray rawSendedData;
     qint64 m_TxCount = 0;
     QByteArray RxUIBuf;

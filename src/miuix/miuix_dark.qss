@@ -668,7 +668,7 @@ QTableWidget#PCAN_timingTable::item {
     padding: 2px 4px;
 }
 
-QTextEdit#logEdit {
+QPlainTextEdit#logEdit, QTextEdit#logEdit {
     padding: 10px 12px;
 }
 

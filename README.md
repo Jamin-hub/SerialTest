@@ -4,7 +4,7 @@
 A versatile Windows-only test tool for serial ports, Bluetooth, TCP/UDP and PEAK PCAN (CAN / CAN FD).  
 Repository: https://github.com/Jamin-hub/SerialTest  
 Fork from: https://github.com/wh201906/SerialTest     
-Version: 0.3.5.1  
+Version: 0.3.5.2  
 
 [中文介绍](doc/README/README_zh_CN.md)  
 
@@ -40,6 +40,8 @@ Version: 0.3.5.1
 + Removed the file transceiver feature (File tab, async CRC and file send/receive paths).
 + Default fonts: Microsoft YaHei for the interface and Consolas for log/data fields (configurable in Settings); taller pill tabs keep labels fully visible at any font size, and combo popups (including the editable encoding selector) share one rounded Miuix card with full item list and screen-edge clamping.
 + New logo and repository links updated to https://github.com/Jamin-hub/SerialTest.
++ High-rate receive performance: batched `QPlainTextEdit` serial log with 32-byte hex wrapping and capped document/buffer; batched CAN Trace / Receive updates with fixed column widths; bounded Plot parsing. 400 KB serial bursts drop from ~2.4 s to ~0.26 s (HEX from a hang to ~0.25 s), 5,000 CAN frames from ~12.5 s to ~0.1 s.
++ Fixed Data Num only increasing with protocol channels; mouse wheel no longer edits spin boxes / combo boxes (including editable ones); combo popups are opaque rounded cards with a slim scroll bar; data option cards are vertically centred without clipped labels.
 
 ## Features
 <details>

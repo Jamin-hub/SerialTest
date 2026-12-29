@@ -2,6 +2,15 @@
 
 [中文](doc/CHANGELOG/CHANGELOG_zh_CN.md)  
 
+## V0.3.5.2
++ High-rate receive performance: the serial log now uses `QPlainTextEdit` with batched edit blocks and repaint suspension, HEX output wraps at 32 bytes per line, and the log document / buffer are capped (300k chars / 8 MB) so 400 KB bursts no longer freeze the UI (about 9x faster; HEX no longer hangs).
++ CAN UI updates are batched: incoming frames are queued and applied every 30 ms (Trace / Receive tables), Trace and Receive column widths are computed once instead of `ResizeToContents` per frame; status counters are coalesced and CAN bytes are no longer written to the hidden serial text log. 5,000 frames now take ~0.1 s instead of ~12 s.
++ Plot parsing processes bounded slices without per-line `processEvents` / `buffer.remove(0, ...)`, removing the quadratic stall on large data bursts.
++ Fixed Data Num (curve count) only being able to increase when plotting protocol channels: protocol frames no longer overwrite the spinner, Data Num is now a real curve budget, and reducing it keeps the chosen count (protocol channel mappings are cleaned up instead of recreated).
++ Mouse wheel no longer changes any spin box, combo box (including editable ones) or their embedded line edits; wheel scrolling inside an open combo popup still works.
++ Combo popups are now opaque rounded Miuix cards painted directly with a slim scroll bar (no see-through background, no clashing full-width arrow scrollers on long lists); data page option cards are vertically centred and sized so labels are never clipped.
++ Version bumped to 0.3.5.2.
+
 ## V0.3.5.1
 + Trace tab label simplified to "Trace"; added "Clear CAN Log" on the CAN data view (clears receive log and Trace, keeps configured transmit frames).
 + Loaded protocol configs persist across restarts; parse-result and encode/send rule selectors show the loaded protocol (single-rule configs select it directly).
@@ -43,6 +52,8 @@
 + Loaded protocol configurations persist across restarts; parse-result and encode/send rule selectors now show the loaded protocol (single-rule configs select it directly instead of "All Rules").
 + Removed the file transceiver feature (File tab, FileXceiver, AsyncCRC and related translations/sources).
 + Updated repository links to https://github.com/Jamin-hub/SerialTest.
++ High-rate receive performance: `QPlainTextEdit` log with batched edits and hex 32-byte wrapping, capped log document/buffer; batched CAN Trace / Receive updates with fixed column widths; bounded Plot parsing without per-line events. 400 KB serial bursts dropped from ~2.4 s to ~0.26 s (HEX from a hang to ~0.25 s), 5,000 CAN frames from ~12.5 s to ~0.1 s.
++ Fixed Data Num only being able to grow with protocol channels; mouse wheel no longer edits spin boxes / combo boxes (editable ones included); combo popups are opaque rounded cards with a slim scroll bar and data option cards are vertically centred without clipped labels.
 
 ## V0.3.5
 + Improve BLE compatibility by adding support for WriteNoResponse operation (commit 0e5c82ea6c)

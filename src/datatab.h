@@ -114,6 +114,7 @@ private:
         QString text;
     };
     QVector<LogEntry> m_logEntries;
+    qint64 m_logEntryBytes = 0;
     QByteArray m_pendingRx;
     QVector<Metadata> m_pendingRxMetadata;
     QColor m_lastDataColor, m_lastSentArrow, m_lastRecvArrow, m_lastSentTs, m_lastRecvTs;
@@ -125,8 +126,9 @@ private:
     QColor logTimestampColor(bool sent) const;
     QString logBody(const LogEntry &entry) const;
     void appendLogEntryVisual(const LogEntry &entry, bool forceNewLine = false);
-    void appendLogToDocument(bool sent, qint64 timestamp, bool withTimestamp, const QString &text, bool forceNewLine);
+    void appendLogToDocument(bool sent, qint64 timestamp, bool withTimestamp, const QString &text, bool forceNewLine, bool arrowEveryLine = true);
     void appendLogEntry(const LogEntry &entry, bool forceNewLine = false);
+    void trimLogDocument(int maxChars);
     void rebuildLog();
     void clearLogDirection(bool sent);
     QString logTextForDirection(bool sent) const;
@@ -149,7 +151,15 @@ private:
     QTimer *m_canTxTimer = nullptr;
     QHash<quint64, qint64> m_canTxNextDue;
     void appendCanRow(QTableWidget *table, QHash<quint64, int> &rows, QHash<quint64, qint64> &lastMs, const CanFrame &frame, bool sent);
-    void appendCanTraceRow(const CanFrame &frame, bool sent);
+    struct PendingCanFrame
+    {
+        CanFrame frame;
+        bool sent = false;
+    };
+    QVector<PendingCanFrame> m_pendingCanFrames;
+    QTimer *m_canFlushTimer = nullptr;
+    void flushCanFrames();
+    void fillCanTraceRow(int row, const CanFrame &frame, bool sent);
     QTabWidget *m_canModeTabs = nullptr;
     QTableWidget *m_canTraceTable = nullptr;
     void loadPreference();

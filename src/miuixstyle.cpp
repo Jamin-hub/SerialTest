@@ -1,6 +1,7 @@
 #include "miuixstyle.h"
 
 #include <QAbstractItemView>
+#include <QAbstractSpinBox>
 #include <QApplication>
 #include <QComboBox>
 #include <QEvent>
@@ -15,6 +16,7 @@
 #include <QScreen>
 #include <QGuiApplication>
 #include <QLayout>
+#include <QLineEdit>
 #include <QScrollBar>
 #include <QTimer>
 #include <QStyleOptionViewItem>
@@ -326,6 +328,37 @@ public:
 
     bool eventFilter(QObject *obj, QEvent *event) override
     {
+        if(event->type() == QEvent::Wheel)
+        {
+            // Mouse wheel must never edit values by accident: hovering over a
+            // spin box / combo box (or the line edit embedded in one) while
+            // scrolling the page used to change its value. Swallow those wheel
+            // events; scrolling inside an open combo popup list still works
+            // because that list is a plain item view, not a combo/spin box.
+            QWidget *w = qobject_cast<QWidget *>(obj);
+            if(w)
+            {
+                bool block = w->inherits("QComboBox") || w->inherits("QAbstractSpinBox");
+                if(!block && w->inherits("QLineEdit"))
+                {
+                    for(QWidget *p = w->parentWidget(); p; p = p->parentWidget())
+                    {
+                        if(p->inherits("QAbstractSpinBox"))
+                        {
+                            block = true;
+                            break;
+                        }
+                        if(p->inherits("QComboBox"))
+                            break; // editable combo: the combo itself blocks it
+                    }
+                }
+                if(block)
+                {
+                    event->ignore();
+                    return true;
+                }
+            }
+        }
         if(event->type() == QEvent::Resize)
         {
             QWidget *rw = qobject_cast<QWidget *>(obj);
