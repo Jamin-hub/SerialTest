@@ -157,6 +157,10 @@ QPushButton {
     font-weight: 500;
 }
 
+QPushButton#data_encodingSetButton {
+    padding: 6px 8px;
+}
+
 QPushButton:hover {
     background-color: rgba(20, 35, 70, 0.14);
 }

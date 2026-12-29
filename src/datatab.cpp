@@ -172,17 +172,20 @@ DataTab::DataTab(QByteArray* RxBuf, QVector<Metadata>* RxMetadataBuf, QByteArray
     if(QVBoxLayout *rootLayout = qobject_cast<QVBoxLayout *>(layout()))
         rootLayout->setStretchFactor(ui->dataDisplayCard, 1);
 
-    // Keep the four option cards compact and visually consistent.
+    // Keep the four option cards compact and visually consistent. The group
+    // box stylesheet already supplies the card padding, so the inner layouts
+    // use no margins: this centres the controls vertically inside the white
+    // card (instead of pushing them towards the bottom edge).
     const QList<QGroupBox *> optionBoxes = {ui->data_suffixBox, ui->data_repeatBox, ui->data_flowControlBox, ui->data_encodingBox};
     for(QGroupBox *box : optionBoxes)
     {
         box->setFixedHeight(70);
-        box->setMinimumWidth(0);
-        box->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        box->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         ui->horizontalLayout_7->setStretchFactor(box, 1);
         if(QHBoxLayout *inner = qobject_cast<QHBoxLayout *>(box->layout()))
         {
-            inner->setContentsMargins(10, 4, 10, 4);
+            inner->setContentsMargins(0, 0, 0, 0);
+            inner->setSpacing(6);
             for(int i = 0; i < inner->count(); ++i)
             {
                 if(QWidget *w = inner->itemAt(i)->widget())
@@ -191,6 +194,17 @@ DataTab::DataTab(QByteArray* RxBuf, QVector<Metadata>* RxMetadataBuf, QByteArray
         }
     }
     ui->horizontalLayout_7->setSpacing(8);
+    // Minimum sizes derived from the actual contents so labels and encoding
+    // names are never clipped when the panel gets narrow.
+    ui->data_suffixCheckBox->setFixedWidth(22);
+    ui->data_unescapeBox->setFixedWidth(22);
+    ui->data_suffixTypeBox->setMinimumWidth(92);
+    ui->repeatDelayEdit->setFixedWidth(72);
+    ui->data_encodingNameBox->setMinimumWidth(98);
+    ui->data_suffixBox->setMinimumWidth(140);
+    ui->data_repeatBox->setMinimumWidth(174);
+    ui->data_flowControlBox->setMinimumWidth(136);
+    ui->data_encodingBox->setMinimumWidth(232);
 
     // CAN frame tables (PCAN-View style), adaptive columns with the Data column taking the remaining width
     for(QTableWidget *table : {ui->canRxTable, ui->canTxTable})

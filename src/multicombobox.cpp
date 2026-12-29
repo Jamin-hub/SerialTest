@@ -201,10 +201,9 @@ void MultiSelectComboBox::showPopup()
         if(QWidget *popup = v->window())
         {
             const bool dark = qApp->property("miuixDark").toBool();
-            const QString bg = dark ? "rgba(48,48,59,0.985)" : "rgba(255,255,255,0.985)";
-            const QString bd = dark ? "rgba(255,255,255,0.18)" : "rgba(20,35,70,0.16)";
+            const QString bg = dark ? "#30303B" : "#FFFFFF";
             popup->setAttribute(Qt::WA_TranslucentBackground, true);
-            popup->setStyleSheet(QString("QComboBoxPrivateContainer { background-color: %1; border: 1px solid %2; border-radius: 16px; }").arg(bg, bd));
+            popup->setStyleSheet(QString("QComboBoxPrivateContainer { background-color: %1; border: none; border-radius: 16px; }").arg(bg));
             if(popup->width() < width())
                 popup->setMinimumWidth(width());
         }

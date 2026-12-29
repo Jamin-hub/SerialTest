@@ -9,9 +9,13 @@
 #include <QImage>
 #include <QPainter>
 #include <QPointer>
+#include <QProxyStyle>
 #include <QSettings>
+#include <QStyleFactory>
 #include <QScreen>
 #include <QGuiApplication>
+#include <QLayout>
+#include <QScrollBar>
 #include <QTimer>
 #include <QStyleOptionViewItem>
 #include <QStyledItemDelegate>
@@ -83,6 +87,23 @@ QColor onColor(const QColor &bg)
     const QColor dark("#141820");
     return (contrastRatio(bg, light) >= contrastRatio(bg, dark)) ? light : dark;
 }
+
+class MiuixProxyStyle : public QProxyStyle
+{
+public:
+    explicit MiuixProxyStyle(QStyle *base) : QProxyStyle(base) {}
+
+    int styleHint(StyleHint hint, const QStyleOption *option = nullptr, const QWidget *widget = nullptr,
+                  QStyleHintReturn *returnData = nullptr) const override
+    {
+        // Use the regular list popup (with a scroll bar) instead of the
+        // Fusion "menu" popup, whose full-width arrow scrollers clash with
+        // the Miuix rounded card.
+        if(hint == QStyle::SH_ComboBox_Popup)
+            return 0;
+        return QProxyStyle::styleHint(hint, option, widget, returnData);
+    }
+};
 
 class MiuixItemDelegate : public QStyledItemDelegate
 {
@@ -173,22 +194,50 @@ public:
         }
         w->setAttribute(Qt::WA_TranslucentBackground, true);
         const bool dark = qApp->property("miuixDark").toBool();
-        const QString bg = dark ? "rgba(48,48,59,0.985)" : "rgba(255,255,255,0.985)";
-        const QString bd = dark ? "rgba(255,255,255,0.18)" : "rgba(20,35,70,0.16)";
-        const QString sheet = QString("QComboBoxPrivateContainer { background-color: %1; border: 1px solid %2; border-radius: 16px; }").arg(bg, bd);
+        const QString bg = dark ? "#30303B" : "#FFFFFF";
+        const QString sheet = QString("QComboBoxPrivateContainer { background-color: %1; border: none; border-radius: 16px; }").arg(bg);
         if(w->styleSheet() != sheet)
             w->setStyleSheet(sheet);
         const QList<QAbstractItemView *> views = w->findChildren<QAbstractItemView *>();
+        const QString barSheet = dark
+            ? "QScrollBar:vertical { background: transparent; width: 8px; margin: 6px 3px 6px 0; }"
+              "QScrollBar::handle:vertical { background-color: rgba(255,255,255,0.30); border-radius: 3px; min-height: 26px; }"
+              "QScrollBar::handle:vertical:hover { background-color: rgba(255,255,255,0.46); }"
+              "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; width: 0; background: transparent; border: none; }"
+              "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }"
+            : "QScrollBar:vertical { background: transparent; width: 8px; margin: 6px 3px 6px 0; }"
+              "QScrollBar::handle:vertical { background-color: rgba(20,35,70,0.28); border-radius: 3px; min-height: 26px; }"
+              "QScrollBar::handle:vertical:hover { background-color: rgba(20,35,70,0.42); }"
+              "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; width: 0; background: transparent; border: none; }"
+              "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }";
         for(QAbstractItemView *v : views)
         {
             ensureMiuixDelegate(v);
             v->setFrameShape(QFrame::NoFrame);
+            v->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
             v->setAttribute(Qt::WA_TranslucentBackground, true);
+            if(QScrollBar *bar = v->verticalScrollBar())
+            {
+                if(bar->styleSheet() != barSheet)
+                    bar->setStyleSheet(barSheet);
+            }
             if(v->viewport())
             {
                 v->viewport()->setAutoFillBackground(false);
                 v->viewport()->setAttribute(Qt::WA_TranslucentBackground, true);
             }
+        }
+        // The Fusion style adds full-width arrow scrollers for long lists;
+        // hide them and let the view fill the whole rounded card instead.
+        for(QWidget *ch : w->findChildren<QWidget *>())
+        {
+            if(QByteArray(ch->metaObject()->className()) == "QComboBoxPrivateScroller" && ch->isVisible())
+                ch->hide();
+        }
+        if(QLayout *lay = w->layout())
+        {
+            if(lay->contentsMargins() != QMargins(0, 0, 0, 0))
+                lay->setContentsMargins(0, 0, 0, 0);
         }
     }
 
@@ -260,8 +309,59 @@ public:
         w->setGeometry(x, y, popupW, popupH);
     }
 
+    static void paintComboPopup(QWidget *w)
+    {
+        if(!w)
+            return;
+        const bool dark = qApp->property("miuixDark").toBool();
+        const QColor bg = dark ? QColor("#30303B") : QColor("#FFFFFF");
+        const QColor bd = dark ? QColor(255, 255, 255, 46) : QColor(20, 35, 70, 41);
+        QPainter p(w);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        const QRectF r = QRectF(w->rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+        p.setPen(QPen(bd, 1.0));
+        p.setBrush(bg);
+        p.drawRoundedRect(r, 16, 16);
+    }
+
     bool eventFilter(QObject *obj, QEvent *event) override
     {
+        if(event->type() == QEvent::Resize)
+        {
+            QWidget *rw = qobject_cast<QWidget *>(obj);
+            if(rw && rw->inherits("QComboBoxPrivateContainer"))
+            {
+                QPointer<QWidget> safe(rw);
+                QTimer::singleShot(0, rw, [safe]()
+                {
+                    if(!safe)
+                        return;
+                    for(QWidget *ch : safe->findChildren<QWidget *>())
+                    {
+                        if(QByteArray(ch->metaObject()->className()) == "QComboBoxPrivateScroller" && ch->isVisible())
+                            ch->hide();
+                    }
+                    if(QLayout *lay = safe->layout())
+                    {
+                        if(lay->contentsMargins() != QMargins(0, 0, 0, 0))
+                            lay->setContentsMargins(0, 0, 0, 0);
+                    }
+                });
+            }
+        }
+        if(event->type() == QEvent::Paint)
+        {
+            QWidget *pw = qobject_cast<QWidget *>(obj);
+            if(pw && pw->inherits("QComboBoxPrivateContainer"))
+            {
+                // The popup is a translucent window; paint the opaque rounded
+                // card ourselves instead of relying on the container's
+                // style-sheet background (which is not drawn reliably and
+                // left the popup see-through).
+                paintComboPopup(pw);
+                return true;
+            }
+        }
         if(event->type() == QEvent::Polish)
         {
             QWidget *w = qobject_cast<QWidget *>(obj);
@@ -710,6 +810,8 @@ void install(QApplication *app)
         return;
     if(app->property("miuixStyleInstalled").toBool())
         return;
+    if(QStyle *fusion = QStyleFactory::create("Fusion"))
+        app->setStyle(new MiuixProxyStyle(fusion));
     app->installEventFilter(new MiuixEventFilter(app));
     app->setProperty("miuixStyleInstalled", true);
 }
