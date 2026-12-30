@@ -4,7 +4,7 @@
 仅支持 Windows 的多功能调试工具：串口、蓝牙 SPP/BLE、TCP/UDP、PEAK PCAN（CAN / CAN FD）。  
 项目地址：https://github.com/Jamin-hub/SerialTest    
 原项目: https://github.com/wh201906/SerialTest     
-当前版本：0.3.5.3  
+当前版本：0.3.5.4  
 
 [English](../../README.md)  
 

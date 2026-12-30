@@ -698,3 +698,21 @@ QLabel#proto_hintLabel {
     padding: 10px 12px;
     color: #2C3A55;
 }
+
+/* Desktop surfaces and compact navigation */
+QMainWindow { background: #F2F3F8; }
+QDialog { background: #FFFFFF; }
+QTabBar { background: #E8EAF2; border: none; border-radius: 18px; }
+QTabBar::tab { min-height: 32px; padding: 0px 18px; margin: 4px 2px; border-radius: 14px; }
+QTabBar::tab:selected { background: @ACCENT_SOFT@; color: @ON_SURFACE@; }
+QGroupBox, DataTab QGroupBox {
+    background: #FFFFFF;
+    border: 1px solid #E0E3EB;
+    border-radius: 20px;
+    color: #242631;
+}
+QGroupBox::title { color: #242631; font-weight: 600; }
+QFrame#dataDisplayCard { background: #FFFFFF; border: 1px solid #E0E3EB; border-radius: 20px; }
+QPushButton { border-radius: 16px; }
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox { border-radius: 10px; }
+QStatusBar { background: #F2F3F8; border: none; }

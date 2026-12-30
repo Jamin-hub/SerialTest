@@ -2,6 +2,11 @@
 
 [中文](doc/CHANGELOG/CHANGELOG_zh_CN.md)  
 
+## V0.3.5.4
++ Refined the Qt Widgets Miuix-inspired light and dark themes with quieter backgrounds, flatter cards and clearer borders.
++ Updated selected navigation tabs, rounded input controls and adjusted main-window spacing. Existing functionality is unchanged.
++ Version bumped to 0.3.5.4.
+
 ## V0.3.5.3
 + Settings: removed obsolete General options (record waiting data, merge short-interval timestamps, touch scroll); added **Online Update** at the bottom of the Settings page. It checks the latest GitHub Release, shows the release notes, downloads the Windows x64 ZIP, extracts and applies it with a helper script that waits for SerialTest to exit, overwrites the program folder, preserves `preference.ini` and restarts into the new version.
 + Control panel: each row now ends with a **Protocol** button that opens a protocol-settings dialog (enable binding, rule, fields, direction). Fields default to all fields of the selected rule; each selected field creates its own data control (command input, slider, checkbox or spin box) in the row with consistent sizes and spacing. Values are filled per field and sent together as one protocol frame; the control keeps its own input value when receiving.
