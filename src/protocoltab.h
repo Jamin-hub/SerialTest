@@ -7,6 +7,7 @@
 #include "protocol.h"
 
 class QTimer;
+class QTableWidgetItem;
 class ProtocolEngine;
 
 namespace Ui
@@ -48,6 +49,7 @@ private slots:
     void onProtocolChanged();
     void flushLog();
     void updateParseStatus();
+    void onFieldItemChanged(QTableWidgetItem *item);
 signals:
     void sendFrameRequest(const QString& rule, const QVariantMap& values);
 private:
@@ -75,6 +77,7 @@ private:
     QString describeRules() const;
     QString describeRuleList(const QVector<ProtocolRule> &rules) const;
     void reparseReceivedData();
+    bool m_updatingFieldTable = false;
 };
 
 #endif // PROTOCOLTAB_H

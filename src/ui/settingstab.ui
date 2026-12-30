@@ -427,71 +427,13 @@ If no config file is detected, This app will create one in the current working d
        <item>
         <widget class="QGroupBox" name="generalGrpBox">
          <property name="title">
-          <string />
+          <string>General</string>
          </property>
          <layout class="QVBoxLayout" name="verticalLayout_6">
-          <item>
-           <widget class="QCheckBox" name="Data_recordDataBox">
-            <property name="text">
-             <string>Remember data to be sent in DataTab</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <layout class="QHBoxLayout" name="horizontalLayout_11">
-            <item>
-             <widget class="QCheckBox" name="Data_mergeTimestampBox">
-              <property name="text">
-               <string>Merge Timestamps With Short Intervals:</string>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QSpinBox" name="Data_mergeTimestampIntervalBox">
-              <property name="minimum">
-               <number>1</number>
-              </property>
-              <property name="maximum">
-               <number>65535</number>
-              </property>
-              <property name="value">
-               <number>10</number>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <widget class="QLabel" name="label_13">
-              <property name="text">
-               <string>ms</string>
-              </property>
-             </widget>
-            </item>
-            <item>
-             <spacer name="horizontalSpacer_4">
-              <property name="orientation">
-               <enum>Qt::Horizontal</enum>
-              </property>
-              <property name="sizeHint" stdset="0">
-               <size>
-                <width>40</width>
-                <height>20</height>
-               </size>
-              </property>
-             </spacer>
-            </item>
-           </layout>
-          </item>
           <item>
            <widget class="QCheckBox" name="General_simultaneousClearBox">
             <property name="text">
              <string>Clear received data in DataTab and graph in PlotTab simultaneously</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QCheckBox" name="General_touchScrollBox">
-            <property name="text">
-             <string>Respond to Touch Scroll Events</string>
             </property>
            </widget>
           </item>
@@ -585,6 +527,65 @@ If no config file is detected, This app will create one in the current working d
           </widget>
          </item>
         </layout>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="updateGrpBox">
+         <property name="title">
+          <string>Online Update</string>
+         </property>
+         <layout class="QVBoxLayout" name="updateLayout">
+          <item>
+           <layout class="QHBoxLayout" name="updateButtonLayout">
+            <item>
+             <widget class="QLabel" name="Update_statusLabel">
+              <property name="sizePolicy">
+               <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
+                <horstretch>0</horstretch>
+                <verstretch>0</verstretch>
+               </sizepolicy>
+              </property>
+              <property name="text">
+               <string>Check GitHub Releases for the latest version.</string>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="Update_checkButton">
+              <property name="text">
+               <string>Check for Updates</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <widget class="QProgressBar" name="Update_progressBar">
+            <property name="maximum">
+             <number>100</number>
+            </property>
+            <property name="value">
+             <number>0</number>
+            </property>
+            <property name="textVisible">
+             <bool>false</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="Update_detailLabel">
+            <property name="text">
+             <string/>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
        </item>
        <item>
         <spacer name="verticalSpacer">

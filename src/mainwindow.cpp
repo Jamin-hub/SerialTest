@@ -197,14 +197,8 @@ MainWindow::MainWindow(QWidget *parent)
     connect(settingsTab, &SettingsTab::themeChanged, this, &MainWindow::onThemeChanged);
     connect(settingsTab, &SettingsTab::accentChanged, this, &MainWindow::onAccentChanged);
     connect(settingsTab, &SettingsTab::opacityChanged, this, &MainWindow::onOpacityChanged); // not a slot function, but works fine.
-    connect(settingsTab, &SettingsTab::TouchScrollStateChanged, deviceTab, &DeviceTab::setTouchScroll);
-    connect(settingsTab, &SettingsTab::TouchScrollStateChanged, ctrlTab, &CtrlTab::setTouchScroll);
-    connect(settingsTab, &SettingsTab::TouchScrollStateChanged, settingsTab, &SettingsTab::setTouchScroll);
     connect(settingsTab, &SettingsTab::updateAvailableDeviceTypes, deviceTab, &DeviceTab::getAvailableTypes);
     connect(settingsTab, &SettingsTab::themeChanged, plotTab, &PlotTab::onThemeChanged);
-    connect(settingsTab, &SettingsTab::recordDataChanged, dataTab, &DataTab::onRecordDataChanged);
-    connect(settingsTab, &SettingsTab::mergeTimestampChanged, this, &MainWindow::onMergeTimestampChanged);
-    connect(settingsTab, &SettingsTab::timestampIntervalChanged, this, &MainWindow::onTimestampIntervalChanged);
     connect(settingsTab, &SettingsTab::clearBehaviorChanged, dataTab, &DataTab::onClearBehaviorChanged);
     connect(settingsTab, &SettingsTab::clearBehaviorChanged, plotTab, &PlotTab::onClearBehaviorChanged);
     ui->funcTab->insertTab(4, settingsTab, tr("Settings"));
@@ -972,16 +966,6 @@ void MainWindow::onDockTopLevelChanged(bool topLevel)
 {
     if(topLevel) // some widget is floating now
         onOpacityChanged(windowOpacity());
-}
-
-void MainWindow::onMergeTimestampChanged(bool enabled)
-{
-    m_mergeTimestamp = enabled;
-}
-
-void MainWindow::onTimestampIntervalChanged(int interval)
-{
-    m_timestampInterval = interval;
 }
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)

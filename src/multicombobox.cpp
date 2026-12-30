@@ -131,8 +131,9 @@ void MultiSelectComboBox::setItems(const QStringList &items, const QStringList &
     }
     m_updating = false;
     QStringList wanted = selected;
+    // Protocol binding defaults to all fields of the selected rule.
     if(wanted.isEmpty() && !items.isEmpty())
-        wanted << items.first();
+        wanted = items;
     setSelectedItems(wanted);
 }
 

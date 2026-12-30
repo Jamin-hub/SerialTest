@@ -2,16 +2,17 @@
 #include "ui_settingstab.h"
 #include "devicetab.h"
 #include "miuixstyle.h"
+#include "onlineupdater.h"
 
 #include <QMessageBox>
 #include <QStandardPaths>
 #include <QDir>
 #include <QDebug>
 #include <QFileDialog>
-#include <QScroller>
 #include <QColorDialog>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QProgressBar>
 
 SettingsTab::SettingsTab(QWidget *parent) :
     QWidget(parent),
@@ -49,6 +50,13 @@ SettingsTab::SettingsTab(QWidget *parent) :
     ui->accentLayout->insertWidget(ui->accentLayout->count() - 1, paletteWidget);
     ui->accentLayout->insertSpacing(ui->accentLayout->count() - 1, 8);
     updateAccentUi(m_accentColor);
+
+    ui->Update_progressBar->hide();
+    ui->Update_detailLabel->setText(tr("The update is downloaded from the latest GitHub Release. User configuration (preference.ini) is preserved."));
+    m_updater = new OnlineUpdater(this);
+    connect(m_updater, &OnlineUpdater::busyChanged, this, &SettingsTab::onUpdateBusyChanged);
+    connect(m_updater, &OnlineUpdater::statusChanged, this, &SettingsTab::onUpdateStatus);
+    connect(m_updater, &OnlineUpdater::progressChanged, this, &SettingsTab::onUpdateProgress);
 }
 
 SettingsTab::~SettingsTab()
@@ -97,11 +105,7 @@ void SettingsTab::initSettings()
     loadPreference();
 
     // xxx_setButton will handle the preference itself.
-    connect(ui->General_touchScrollBox, &QCheckBox::clicked, this, &SettingsTab::savePreference);
     connect(ui->Opacity_Box, QOverload<int>::of(&QSpinBox::valueChanged), this, &SettingsTab::savePreference);
-    connect(ui->Data_recordDataBox, &QCheckBox::clicked, this, &SettingsTab::savePreference);
-    connect(ui->Data_mergeTimestampBox, &QCheckBox::clicked, this, &SettingsTab::savePreference);
-    connect(ui->Data_mergeTimestampIntervalBox, QOverload<int>::of(&QSpinBox::valueChanged), this, &SettingsTab::savePreference);
 }
 
 
@@ -165,23 +169,12 @@ void SettingsTab::on_DataFont_setButton_clicked()
 }
 
 
-void SettingsTab::on_General_touchScrollBox_clicked()
-{
-    emit TouchScrollStateChanged(ui->General_touchScrollBox->isChecked());
-}
-
 void SettingsTab::savePreference()
 {
     if(m_settings->group() != "")
         return;
     m_settings->beginGroup("SerialTest");
     m_settings->setValue("Opacity", ui->Opacity_Box->value());
-    m_settings->setValue("TouchScroll", ui->General_touchScrollBox->isChecked());
-    m_settings->endGroup();
-    m_settings->beginGroup("SerialTest_Data");
-    m_settings->setValue("RecordData", ui->Data_recordDataBox->isChecked());
-    m_settings->setValue("MergeTimestamp", ui->Data_mergeTimestampBox->isChecked());
-    m_settings->setValue("TimestampInterval", ui->Data_mergeTimestampIntervalBox->value());
     m_settings->endGroup();
 }
 
@@ -192,7 +185,6 @@ void SettingsTab::loadPreference()
     ui->Conf_maxHistoryBox->setValue(m_settings->value("History_MaxCount", 200).toInt());
     int langId = ui->Lang_nameBox->findData(m_settings->value("Lang_Name", "(sys)").toString());
     ui->Lang_nameBox->setCurrentIndex((langId == -1) ? 0 : langId);
-    ui->General_touchScrollBox->setChecked(m_settings->value("TouchScroll", true).toBool());
     ui->Opacity_Box->setValue(m_settings->value("Opacity", 100).toInt());
     ui->General_simultaneousClearBox->setChecked(m_settings->value("ClearBothRxDataAndGraph", false).toBool());
     QString themeName = m_settings->value("Theme_Name", "miuix_light").toString();
@@ -261,19 +253,9 @@ void SettingsTab::loadPreference()
 
     m_settings->endGroup();
 
-    m_settings->beginGroup("SerialTest_Data");
-    ui->Data_recordDataBox->setChecked(m_settings->value("RecordData", false).toBool());
-    ui->Data_mergeTimestampBox->setChecked(m_settings->value("MergeTimestamp", true).toBool());
-    ui->Data_mergeTimestampIntervalBox->setValue(m_settings->value("TimestampInterval", 10).toInt());
-    m_settings->endGroup();
-
     // Language is applied in main.cpp, not there.
     on_Opacity_Box_valueChanged(ui->Opacity_Box->value());
-    on_General_touchScrollBox_clicked();
     on_Theme_setButton_clicked();
-    on_Data_recordDataBox_clicked();
-    on_Data_mergeTimestampBox_clicked();
-    on_Data_mergeTimestampIntervalBox_valueChanged(ui->Data_mergeTimestampIntervalBox->value());
     on_General_simultaneousClearBox_clicked();
 
     if(fontValid)
@@ -464,24 +446,6 @@ void SettingsTab::on_Accent_wallpaperButton_clicked()
 }
 
 
-void SettingsTab::on_Data_recordDataBox_clicked()
-{
-    emit recordDataChanged(ui->Data_recordDataBox->isChecked());
-}
-
-
-void SettingsTab::on_Data_mergeTimestampBox_clicked()
-{
-    emit mergeTimestampChanged(ui->Data_mergeTimestampBox->isChecked());
-}
-
-
-void SettingsTab::on_Data_mergeTimestampIntervalBox_valueChanged(int arg1)
-{
-    emit timestampIntervalChanged(arg1);
-}
-
-
 void SettingsTab::on_General_simultaneousClearBox_clicked()
 {
     bool clearBoth = ui->General_simultaneousClearBox->isChecked();
@@ -491,15 +455,37 @@ void SettingsTab::on_General_simultaneousClearBox_clicked()
     emit clearBehaviorChanged(clearBoth);
 }
 
-
-void SettingsTab::setTouchScroll(bool enabled)
+void SettingsTab::on_Update_checkButton_clicked()
 {
-    if(enabled)
+    if(m_updater)
+        m_updater->checkForUpdates(this);
+}
+
+void SettingsTab::onUpdateBusyChanged(bool busy)
+{
+    ui->Update_checkButton->setEnabled(!busy);
+    ui->Update_checkButton->setText(busy ? tr("Working...") : tr("Check for Updates"));
+}
+
+void SettingsTab::onUpdateStatus(const QString &text)
+{
+    ui->Update_statusLabel->setText(text);
+}
+
+void SettingsTab::onUpdateProgress(qint64 received, qint64 total)
+{
+    if(received < 0)
     {
-        QScroller::grabGesture(ui->scrollArea);
+        ui->Update_progressBar->hide();
+        return;
     }
-    else
+    ui->Update_progressBar->show();
+    if(total <= 0)
     {
-        QScroller::ungrabGesture(ui->scrollArea);
+        ui->Update_progressBar->setRange(0, 0);
+        return;
     }
+    ui->Update_progressBar->setRange(0, 100);
+    const int percent = static_cast<int>(qBound<qint64>(0, received * 100 / total, 100));
+    ui->Update_progressBar->setValue(percent);
 }

@@ -2,6 +2,14 @@
 
 [中文](doc/CHANGELOG/CHANGELOG_zh_CN.md)  
 
+## V0.3.5.3
++ Settings: removed obsolete General options (record waiting data, merge short-interval timestamps, touch scroll); added **Online Update** at the bottom of the Settings page. It checks the latest GitHub Release, shows the release notes, downloads the Windows x64 ZIP, extracts and applies it with a helper script that waits for SerialTest to exit, overwrites the program folder, preserves `preference.ini` and restarts into the new version.
++ Control panel: each row now ends with a **Protocol** button that opens a protocol-settings dialog (enable binding, rule, fields, direction). Fields default to all fields of the selected rule; each selected field creates its own data control (command input, slider, checkbox or spin box) in the row with consistent sizes and spacing. Values are filled per field and sent together as one protocol frame; the control keeps its own input value when receiving.
++ Bidirectional controls show the complete received values in the `Rx: field=value, ...` label instead of clipping to a narrow width, and no longer write received values into the input controls. The **Unescape** option now also applies to protocol-bound command fields (e.g. `\x31\x32` → `12`).
++ Protocol tab: fixed segments are now listed and editable in the field table — Header, Length, Checksum, Tail and CAN Match (ID / mask / type) — with validation, error hints and rollback on invalid input.
++ Multi-select field combo boxes default to selecting all fields when opened without a selection.
++ Updated Simplified Chinese translations and version 0.3.5.3.
+
 ## V0.3.5.2
 + High-rate receive performance: the serial log now uses `QPlainTextEdit` with batched edit blocks and repaint suspension, HEX output wraps at 32 bytes per line, and the log document / buffer are capped (300k chars / 8 MB) so 400 KB bursts no longer freeze the UI (about 9x faster; HEX no longer hangs).
 + CAN UI updates are batched: incoming frames are queued and applied every 30 ms (Trace / Receive tables), Trace and Receive column widths are computed once instead of `ResizeToContents` per frame; status counters are coalesced and CAN bytes are no longer written to the hidden serial text log. 5,000 frames now take ~0.1 s instead of ~12 s.

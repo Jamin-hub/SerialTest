@@ -14,8 +14,8 @@ class MultiSelectComboBox : public QComboBox
 public:
     explicit MultiSelectComboBox(QWidget *parent = nullptr);
 
-    // Replaces the item list and selects the given entries (first item is
-    // selected automatically when nothing matches).
+    // Replaces the item list and selects the given entries; all items are
+    // selected when the selection is empty (protocol binding default).
     void setItems(const QStringList &items, const QStringList &selected = QStringList());
     QStringList items() const;
     QStringList selectedItems() const;

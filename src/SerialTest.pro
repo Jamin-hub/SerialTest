@@ -45,6 +45,7 @@ SOURCES += \
     metadata.cpp \
     mycustomplot.cpp \
     mysettings.cpp \
+    onlineupdater.cpp \
     plottab.cpp \
     protocol.cpp \
     protocoltab.cpp \
@@ -65,6 +66,7 @@ HEADERS += \
     multicombobox.h \
     mycustomplot.h \
     mysettings.h \
+    onlineupdater.h \
     plottab.h \
     protocol.h \
     protocoltab.h \
@@ -89,7 +91,7 @@ TRANSLATIONS += \
 
 RC_ICONS = icon/icon.ico
 
-VERSION = 0.3.5.2
+VERSION = 0.3.5.3
 QMAKE_TARGET_PRODUCT = "SerialTest"
 QMAKE_TARGET_DESCRIPTION = "SerialTest"
 QMAKE_TARGET_COMPANY = "Jamin-hub"

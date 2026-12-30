@@ -59,8 +59,6 @@ public slots:
     void onThemeChanged(const QString& themeName);
     void onAccentChanged(const QColor& color);
     void onDockTopLevelChanged(bool topLevel); // for opacity
-    void onMergeTimestampChanged(bool enabled);
-    void onTimestampIntervalChanged(int interval);
     void onCanFrameReceived(const CanFrame& frame);
     void onFrameDecoded(const DecodedFrame& frame);
     void sendProtocolFrame(const QString& rule, const QVariantMap& values);

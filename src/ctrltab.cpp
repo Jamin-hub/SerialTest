@@ -115,16 +115,7 @@ void CtrlTab::onFrameDecoded(const DecodedFrame& frame)
     for(ControlItem *c : list)
     {
         if(c->isBindingEnabled() && c->bindRule() == frame.ruleName && c->bindDirection() != "tx")
-        {
-            for(const QString &field : c->bindFields())
-            {
-                if(frame.fields.contains(field))
-                {
-                    c->applyRxValue(frame.fields.value(field));
-                    break;
-                }
-            }
-        }
+            c->applyRxFrame(frame.fields);
     }
 }
 

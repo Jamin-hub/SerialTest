@@ -30,6 +30,7 @@
 #include <QDoubleSpinBox>
 #include <QRegularExpression>
 #include <QSet>
+#include <QSignalBlocker>
 #include <QStyledItemDelegate>
 #include <QStyleOptionViewItem>
 #include <algorithm>
@@ -61,6 +62,317 @@ public:
         editor->setGeometry(option.rect);
     }
 };
+
+QString hexBytesText(const QByteArray &bytes)
+{
+    return bytes.isEmpty() ? QString() : QString::fromLatin1(bytes.toHex(' ')).toUpper().trimmed();
+}
+
+bool parseHexFieldText(const QString &text, QByteArray *out, QString *error)
+{
+    QString s = text.trimmed();
+    if(s.compare(QStringLiteral("none"), Qt::CaseInsensitive) == 0 || s.isEmpty())
+    {
+        if(out) out->clear();
+        return true;
+    }
+    s.remove(QRegularExpression(QStringLiteral("\\s+")));
+    s.remove(QStringLiteral("0x"), Qt::CaseInsensitive);
+    if(s.size() % 2 != 0 || !QRegularExpression(QStringLiteral("^[0-9A-Fa-f]*$")).match(s).hasMatch())
+    {
+        if(error) *error = QObject::tr("Enter valid HEX bytes (for example AA 55), or None to clear.");
+        return false;
+    }
+    if(out) *out = QByteArray::fromHex(s.toLatin1());
+    return true;
+}
+
+bool parseBoolToken(const QString &value, bool *out)
+{
+    const QString v = value.trimmed().toLower();
+    if(v == QLatin1String("1") || v == QLatin1String("true") || v == QLatin1String("yes") || v == QLatin1String("on"))
+    {
+        *out = true;
+        return true;
+    }
+    if(v == QLatin1String("0") || v == QLatin1String("false") || v == QLatin1String("no") || v == QLatin1String("off"))
+    {
+        *out = false;
+        return true;
+    }
+    return false;
+}
+
+QString fixedDisplayValue(const ProtocolRule &rule, const QString &key)
+{
+    if(key == QLatin1String("header"))
+        return rule.header.isEmpty() ? QStringLiteral("None") : hexBytesText(rule.header);
+    if(key == QLatin1String("tail"))
+        return rule.footer.isEmpty() ? QStringLiteral("None") : hexBytesText(rule.footer);
+    if(key == QLatin1String("can"))
+    {
+        const QString type = rule.matchCanType ? (rule.canExtended ? QStringLiteral("ext") : QStringLiteral("std"))
+                                               : QStringLiteral("any");
+        return QStringLiteral("0x%1 / 0x%2 / %3")
+                .arg(QString::number(rule.canId, 16).toUpper(),
+                     QString::number(rule.canIdMask, 16).toUpper(), type);
+    }
+    if(key == QLatin1String("length"))
+    {
+        return QStringLiteral("offset=%1, size=%2, endian=%3, header=%4, checksum=%5, extra=%6")
+                .arg(rule.lengthOffset).arg(rule.lengthSize).arg(rule.lengthEndian)
+                .arg(rule.lengthIncludesHeader ? 1 : 0).arg(rule.lengthIncludesChecksum ? 1 : 0)
+                .arg(rule.lengthExtra);
+    }
+    if(key == QLatin1String("checksum"))
+    {
+        if(rule.checksum == ChecksumType::None)
+            return QStringLiteral("none");
+        return QStringLiteral("%1, %2, start=%3, end=%4, offset=%5")
+                .arg(ProtocolEngine::checksumToString(rule.checksum), rule.checksumEndian)
+                .arg(rule.checksumStart).arg(rule.checksumEnd).arg(rule.checksumOffset);
+    }
+    return QString();
+}
+
+bool applyFixedEdit(QJsonObject *ruleObj, const QString &ruleType, const QString &key,
+                    const QString &text, QString *error)
+{
+    if(!ruleObj)
+        return false;
+    if(key == QLatin1String("header") || key == QLatin1String("tail"))
+    {
+        QByteArray bytes;
+        if(!parseHexFieldText(text, &bytes, error))
+            return false;
+        QJsonObject framing = ruleObj->value(QStringLiteral("framing")).toObject();
+        const QString prop = key == QLatin1String("header") ? QStringLiteral("header") : QStringLiteral("footer");
+        if(bytes.isEmpty())
+            framing.remove(prop);
+        else
+            framing[prop] = QString::fromLatin1(bytes.toHex().toUpper());
+        if(framing.isEmpty())
+            ruleObj->remove(QStringLiteral("framing"));
+        else
+            (*ruleObj)[QStringLiteral("framing")] = framing;
+        return true;
+    }
+    if(key == QLatin1String("can"))
+    {
+        const QStringList parts = text.split(QRegularExpression(QStringLiteral("[/,;]")), Qt::SkipEmptyParts);
+        if(parts.isEmpty())
+        {
+            if(error) *error = QObject::tr("Enter: ID / Mask / Type (any, std, ext).");
+            return false;
+        }
+        auto parseId = [](const QString &raw, quint32 *value) -> bool
+        {
+            QString s = raw.trimmed();
+            bool ok = false;
+            const quint32 v = s.toUInt(&ok, 0);
+            if(!ok)
+                return false;
+            *value = v;
+            return true;
+        };
+        quint32 id = 0;
+        if(!parseId(parts.at(0), &id) || id > 0x1FFFFFFF)
+        {
+            if(error) *error = QObject::tr("Invalid CAN ID. Enter a value such as 0x123.");
+            return false;
+        }
+        quint32 mask = 0x1FFFFFFF;
+        bool matchType = ruleObj->value(QStringLiteral("matchCanType")).toBool(false);
+        bool extended = ruleObj->value(QStringLiteral("extended")).toBool(false);
+        if(parts.size() >= 2 && !parseId(parts.at(1), &mask))
+        {
+            if(error) *error = QObject::tr("Invalid CAN mask. Enter a value such as 0x7FF.");
+            return false;
+        }
+        if(parts.size() >= 3)
+        {
+            const QString t = parts.at(2).trimmed().toLower();
+            if(t == QLatin1String("any") || t == QStringLiteral("任意") || t == QStringLiteral("任意帧"))
+                matchType = false;
+            else if(t == QLatin1String("std") || t == QLatin1String("standard")
+                    || t == QStringLiteral("标准") || t == QStringLiteral("标准帧"))
+            {
+                matchType = true;
+                extended = false;
+            }
+            else if(t == QLatin1String("ext") || t == QLatin1String("extended")
+                    || t == QStringLiteral("扩展") || t == QStringLiteral("扩展帧"))
+            {
+                matchType = true;
+                extended = true;
+            }
+            else
+            {
+                if(error) *error = QObject::tr("CAN frame type must be any, std or ext.");
+                return false;
+            }
+        }
+        (*ruleObj)[QStringLiteral("canId")] = QStringLiteral("0x") + QString::number(id, 16);
+        (*ruleObj)[QStringLiteral("canIdMask")] = QStringLiteral("0x") + QString::number(mask, 16);
+        (*ruleObj)[QStringLiteral("matchCanType")] = matchType;
+        (*ruleObj)[QStringLiteral("extended")] = extended;
+        return true;
+    }
+    if(key == QLatin1String("length"))
+    {
+        QJsonObject framing = ruleObj->value(QStringLiteral("framing")).toObject();
+        QJsonObject len = framing.value(QStringLiteral("length")).toObject();
+        int offset = len.value(QStringLiteral("offset")).toInt(2);
+        int size = len.value(QStringLiteral("size")).toInt(1);
+        QString endian = len.value(QStringLiteral("endian")).toString(QStringLiteral("big"));
+        bool incHeader = len.value(QStringLiteral("includesHeader")).toBool(false);
+        bool incChecksum = len.value(QStringLiteral("includesChecksum")).toBool(true);
+        int extra = len.value(QStringLiteral("extra")).toInt(0);
+        const QStringList parts = text.split(QLatin1Char(','), Qt::SkipEmptyParts);
+        if(parts.isEmpty())
+        {
+            if(error) *error = QObject::tr("Enter length settings, for example: offset=2, size=1, endian=big, header=0, checksum=1, extra=0");
+            return false;
+        }
+        for(const QString &rawPart : parts)
+        {
+            const QString part = rawPart.trimmed();
+            if(part.compare(QStringLiteral("big"), Qt::CaseInsensitive) == 0
+               || part.compare(QStringLiteral("little"), Qt::CaseInsensitive) == 0)
+            {
+                endian = part.toLower();
+                continue;
+            }
+            const int eq = part.indexOf(QLatin1Char('='));
+            if(eq <= 0)
+            {
+                if(error) *error = QObject::tr("Length setting \"%1\" must use key=value form.").arg(part);
+                return false;
+            }
+            const QString k = part.left(eq).trimmed().toLower();
+            const QString v = part.mid(eq + 1).trimmed();
+            bool ok = false;
+            if(k == QLatin1String("offset") || k == QLatin1String("lengthoffset"))
+            {
+                offset = v.toInt(&ok);
+                if(!ok || offset < 0 || offset > 65535) { if(error) *error = QObject::tr("Invalid length offset."); return false; }
+            }
+            else if(k == QLatin1String("size") || k == QLatin1String("lengthsize"))
+            {
+                size = v.toInt(&ok);
+                if(!ok || (size != 1 && size != 2)) { if(error) *error = QObject::tr("Length size must be 1 or 2."); return false; }
+            }
+            else if(k == QLatin1String("endian"))
+            {
+                if(v.compare(QStringLiteral("big"), Qt::CaseInsensitive) != 0
+                   && v.compare(QStringLiteral("little"), Qt::CaseInsensitive) != 0)
+                { if(error) *error = QObject::tr("Endian must be big or little."); return false; }
+                endian = v.toLower();
+            }
+            else if(k == QLatin1String("header") || k == QLatin1String("includesheader"))
+            {
+                if(!parseBoolToken(v, &incHeader)) { if(error) *error = QObject::tr("Use 0/1 for includes header."); return false; }
+            }
+            else if(k == QLatin1String("checksum") || k == QLatin1String("includeschecksum"))
+            {
+                if(!parseBoolToken(v, &incChecksum)) { if(error) *error = QObject::tr("Use 0/1 for includes checksum."); return false; }
+            }
+            else if(k == QLatin1String("extra"))
+            {
+                extra = v.toInt(&ok);
+                if(!ok || extra < -1000 || extra > 1000) { if(error) *error = QObject::tr("Invalid length extra value."); return false; }
+            }
+            else
+            {
+                if(error) *error = QObject::tr("Unknown length setting: %1").arg(k);
+                return false;
+            }
+        }
+        len[QStringLiteral("enabled")] = true;
+        len[QStringLiteral("offset")] = offset;
+        len[QStringLiteral("size")] = size;
+        len[QStringLiteral("endian")] = endian;
+        len[QStringLiteral("includesHeader")] = incHeader;
+        len[QStringLiteral("includesChecksum")] = incChecksum;
+        len[QStringLiteral("extra")] = extra;
+        framing[QStringLiteral("length")] = len;
+        (*ruleObj)[QStringLiteral("framing")] = framing;
+        return true;
+    }
+    if(key == QLatin1String("checksum"))
+    {
+        const QStringList parts = text.split(QLatin1Char(','), Qt::SkipEmptyParts);
+        if(parts.isEmpty())
+        {
+            if(error) *error = QObject::tr("Enter none, or a checksum type such as crc16-modbus, little.");
+            return false;
+        }
+        const QString typeText = parts.at(0).trimmed();
+        const QString typeLower = typeText.toLower();
+        const ChecksumType cs = ProtocolEngine::checksumFromString(typeText);
+        if(typeLower == QLatin1String("none") || typeLower.isEmpty())
+        {
+            ruleObj->remove(QStringLiteral("checksum"));
+            return true;
+        }
+        if(cs == ChecksumType::None)
+        {
+            if(error) *error = QObject::tr("Unknown checksum type: %1").arg(typeText);
+            return false;
+        }
+        const QJsonObject oldChk = ruleObj->value(QStringLiteral("checksum")).toObject();
+        QString endian = oldChk.value(QStringLiteral("endian")).toString(QStringLiteral("little"));
+        int start = oldChk.value(QStringLiteral("start")).toInt(0);
+        int end = oldChk.value(QStringLiteral("end")).toInt(-1);
+        int offset = oldChk.value(QStringLiteral("offset")).toInt(-1);
+        for(int i = 1; i < parts.size(); ++i)
+        {
+            const QString part = parts.at(i).trimmed();
+            if(part.compare(QStringLiteral("big"), Qt::CaseInsensitive) == 0
+               || part.compare(QStringLiteral("little"), Qt::CaseInsensitive) == 0)
+            {
+                endian = part.toLower();
+                continue;
+            }
+            const int eq = part.indexOf(QLatin1Char('='));
+            if(eq <= 0)
+            {
+                if(error) *error = QObject::tr("Checksum setting \"%1\" must use key=value form.").arg(part);
+                return false;
+            }
+            const QString k = part.left(eq).trimmed().toLower();
+            const QString v = part.mid(eq + 1).trimmed();
+            bool ok = false;
+            if(k == QLatin1String("endian"))
+            {
+                if(v.compare(QStringLiteral("big"), Qt::CaseInsensitive) != 0
+                   && v.compare(QStringLiteral("little"), Qt::CaseInsensitive) != 0)
+                { if(error) *error = QObject::tr("Endian must be big or little."); return false; }
+                endian = v.toLower();
+            }
+            else if(k == QLatin1String("start")) { start = v.toInt(&ok); if(!ok || start < 0) { if(error) *error = QObject::tr("Invalid checksum start byte."); return false; } }
+            else if(k == QLatin1String("end")) { end = v.toInt(&ok); if(!ok || end < -1) { if(error) *error = QObject::tr("Invalid checksum end byte."); return false; } }
+            else if(k == QLatin1String("offset")) { offset = v.toInt(&ok); if(!ok || offset < -1) { if(error) *error = QObject::tr("Invalid checksum offset."); return false; } }
+            else { if(error) *error = QObject::tr("Unknown checksum setting: %1").arg(k); return false; }
+        }
+        if(end >= 0 && end < start)
+        {
+            if(error) *error = QObject::tr("The checksum range must run from a lower byte to a higher byte.");
+            return false;
+        }
+        QJsonObject chk;
+        chk[QStringLiteral("type")] = ProtocolEngine::checksumToString(cs);
+        chk[QStringLiteral("endian")] = endian;
+        if(offset >= 0) chk[QStringLiteral("offset")] = offset;
+        if(start != 0) chk[QStringLiteral("start")] = start;
+        if(end >= 0) chk[QStringLiteral("end")] = end;
+        (*ruleObj)[QStringLiteral("checksum")] = chk;
+        return true;
+    }
+    Q_UNUSED(ruleType)
+    if(error) *error = QObject::tr("This fixed field cannot be edited.");
+    return false;
+}
 } // namespace
 
 ProtocolTab::ProtocolTab(QWidget *parent)
@@ -82,6 +394,7 @@ ProtocolTab::ProtocolTab(QWidget *parent)
                                          | QAbstractItemView::EditKeyPressed
                                          | QAbstractItemView::AnyKeyPressed);
     ui->proto_fieldTable->setItemDelegateForColumn(1, new InCellDelegate(ui->proto_fieldTable));
+    connect(ui->proto_fieldTable, &QTableWidget::itemChanged, this, &ProtocolTab::onFieldItemChanged);
     ui->protoSplitter->setSizes({320, 580});
     // Batch table updates so high-rate CAN traffic cannot flood the UI event loop.
     m_logTimer = new QTimer(this);
@@ -494,12 +807,20 @@ void ProtocolTab::refilterLog()
 
 void ProtocolTab::refreshFieldTable()
 {
+    QSignalBlocker blocker(ui->proto_fieldTable);
+    m_updatingFieldTable = true;
     ui->proto_fieldTable->setRowCount(0);
     if(!m_engine)
+    {
+        m_updatingFieldTable = false;
         return;
+    }
     ProtocolRule rule;
     if(!m_engine->findRule(ui->proto_ruleBox->currentText(), &rule))
+    {
+        m_updatingFieldTable = false;
         return;
+    }
     if(rule.type == ProtocolRule::Can)
         ui->proto_fieldTable->setHorizontalHeaderItem(2, new QTableWidgetItem(tr("CAN 0x%1").arg(rule.canId, 8, 16, QLatin1Char('0'))));
     else if(rule.type == ProtocolRule::Modbus)
@@ -507,18 +828,20 @@ void ProtocolTab::refreshFieldTable()
     else
         ui->proto_fieldTable->setHorizontalHeaderItem(2, new QTableWidgetItem(tr("Type")));
 
-    auto addFixedRow = [&](const QString &name, const QString &value, const QString &type)
+    auto addFixedRow = [&](const QString &name, const QString &key, const QString &tip)
     {
         const int row = ui->proto_fieldTable->rowCount();
         ui->proto_fieldTable->insertRow(row);
         QTableWidgetItem *n = new QTableWidgetItem(name);
-        QTableWidgetItem *v = new QTableWidgetItem(value);
-        QTableWidgetItem *t = new QTableWidgetItem(type);
+        QTableWidgetItem *v = new QTableWidgetItem(fixedDisplayValue(rule, key));
+        QTableWidgetItem *t = new QTableWidgetItem(tr("Fixed Segment"));
         const Qt::ItemFlags readOnly = Qt::ItemIsEnabled | Qt::ItemIsSelectable;
         n->setFlags(readOnly);
-        v->setFlags(readOnly);
+        v->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsEditable);
+        v->setData(Qt::UserRole, key);
+        v->setToolTip(tip);
         t->setFlags(readOnly);
-        n->setToolTip(tr("Fixed frame segment — configure it in \"Fields...\""));
+        n->setToolTip(tip);
         ui->proto_fieldTable->setItem(row, 0, n);
         ui->proto_fieldTable->setItem(row, 1, v);
         ui->proto_fieldTable->setItem(row, 2, t);
@@ -526,23 +849,16 @@ void ProtocolTab::refreshFieldTable()
 
     if(rule.type == ProtocolRule::Can)
     {
-        const QString idText = QStringLiteral("0x") + QString::number(rule.canId, 16).toUpper();
-        const QString maskText = QStringLiteral("0x") + QString::number(rule.canIdMask, 16).toUpper();
-        const QString frameType = rule.matchCanType
-            ? (rule.canExtended ? tr("Extended frame (29-bit)") : tr("Standard frame (11-bit)"))
-            : tr("Any frame type");
-        addFixedRow(tr("CAN Match"), tr("ID %1 · Mask %2 · %3").arg(idText, maskText, frameType), tr("Fixed Segment"));
+        addFixedRow(tr("CAN Match"), QStringLiteral("can"),
+                    tr("Editable fixed field: ID / Mask / Type (any, std, ext), for example 0x123 / 0x7FF / any"));
     }
     if(rule.type == ProtocolRule::Binary)
     {
-        addFixedRow(tr("Header"),
-                    rule.header.isEmpty() ? tr("None") : QString::fromLatin1(rule.header.toHex(' ')).toUpper().trimmed(),
-                    tr("Fixed Segment"));
+        addFixedRow(tr("Header"), QStringLiteral("header"),
+                    tr("Editable fixed field: HEX bytes (for example AA 55), or None to clear."));
         if(rule.hasLength)
-            addFixedRow(tr("Length"), tr("byte %1 · %2 byte(s) · %3")
-                                        .arg(rule.lengthOffset).arg(rule.lengthSize)
-                                        .arg(rule.lengthEndian == "little" ? tr("Little Endian") : tr("Big Endian")),
-                        tr("Fixed Segment"));
+            addFixedRow(tr("Length"), QStringLiteral("length"),
+                        tr("Editable fixed field: offset=2, size=1, endian=big, header=0, checksum=1, extra=0"));
     }
 
     for(const auto &f : rule.fields)
@@ -559,19 +875,10 @@ void ProtocolTab::refreshFieldTable()
     }
     if(rule.type == ProtocolRule::Binary)
     {
-        QString csValue;
-        if(rule.checksum == ChecksumType::None)
-            csValue = tr("None");
-        else
-        {
-            const QString range = (rule.checksumEnd >= 0)
-                ? tr("bytes %1..%2").arg(rule.checksumStart).arg(rule.checksumEnd)
-                : tr("byte %1 to byte before checksum").arg(rule.checksumStart);
-            csValue = ProtocolEngine::checksumDisplayName(rule.checksum) + " · " + range;
-        }
-        addFixedRow(tr("Checksum"), csValue, tr("Fixed Segment"));
-        if(!rule.footer.isEmpty())
-            addFixedRow(tr("Tail"), QString::fromLatin1(rule.footer.toHex(' ')).toUpper().trimmed(), tr("Fixed Segment"));
+        addFixedRow(tr("Checksum"), QStringLiteral("checksum"),
+                    tr("Editable fixed field: type[, endian][, start=N][, end=N][, offset=N], for example crc16-modbus, little, start=0, end=-1"));
+        addFixedRow(tr("Tail"), QStringLiteral("tail"),
+                    tr("Editable fixed field: HEX bytes (for example 0D 0A), or None to clear."));
     }
     // Extra rows for CAN ID override and Modbus slave/function
     if(rule.type == ProtocolRule::Can)
@@ -598,6 +905,75 @@ void ProtocolTab::refreshFieldTable()
         ui->proto_fieldTable->setItem(row, 1, new QTableWidgetItem(QString::number(rule.slave ? rule.slave : 1)));
         ui->proto_fieldTable->setItem(row, 2, extraType);
     }
+    m_updatingFieldTable = false;
+}
+
+void ProtocolTab::onFieldItemChanged(QTableWidgetItem *item)
+{
+    if(m_updatingFieldTable || !item || item->column() != 1 || !m_engine)
+        return;
+    const QString key = item->data(Qt::UserRole).toString();
+    if(key.isEmpty())
+        return;
+    const QString ruleName = ui->proto_ruleBox->currentText();
+    ProtocolRule oldRule;
+    if(!m_engine->findRule(ruleName, &oldRule))
+        return;
+    const QString oldText = fixedDisplayValue(oldRule, key);
+
+    QJsonObject cfg = m_engine->config();
+    QJsonArray rules = cfg.value(QStringLiteral("rules")).toArray();
+    int ruleIndex = -1;
+    QJsonObject ruleObj;
+    for(int i = 0; i < rules.size(); ++i)
+    {
+        const QJsonObject candidate = rules.at(i).toObject();
+        if(candidate.value(QStringLiteral("name")).toString() == ruleName)
+        {
+            ruleIndex = i;
+            ruleObj = candidate;
+            break;
+        }
+    }
+    if(ruleIndex < 0)
+        return;
+    QString err;
+    if(!applyFixedEdit(&ruleObj, ruleObj.value(QStringLiteral("type")).toString(), key, item->text(), &err))
+    {
+        {
+            m_updatingFieldTable = true;
+            item->setText(oldText);
+            m_updatingFieldTable = false;
+        }
+        QTimer::singleShot(0, this, [this, err]()
+        {
+            QMessageBox::warning(this, tr("Field Settings"), err);
+        });
+        return;
+    }
+    rules[ruleIndex] = ruleObj;
+    cfg[QStringLiteral("rules")] = rules;
+    // Validate against a temporary engine before replacing the live config.
+    ProtocolEngine validator;
+    QString verifyError;
+    if(!validator.loadConfig(cfg, &verifyError))
+    {
+        {
+            m_updatingFieldTable = true;
+            item->setText(oldText);
+            m_updatingFieldTable = false;
+        }
+        QTimer::singleShot(0, this, [this, verifyError]()
+        {
+            QMessageBox::warning(this, tr("Field Settings"), verifyError);
+        });
+        return;
+    }
+    QTimer::singleShot(0, this, [this, cfg]()
+    {
+        if(m_engine)
+            m_engine->loadConfig(cfg);
+    });
 }
 
 void ProtocolTab::loadConfig(const QJsonObject& obj)

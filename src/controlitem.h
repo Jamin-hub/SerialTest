@@ -6,6 +6,14 @@
 #include <QMap>
 #include <QVariant>
 #include <QStringList>
+#include <QVector>
+
+class QCheckBox;
+class QDoubleSpinBox;
+class QLineEdit;
+class QSlider;
+class QTextCodec;
+class QTimer;
 
 namespace Ui
 {
@@ -41,64 +49,75 @@ public:
     QString bindDirection() const;
 public slots:
     void setDataCodec(QTextCodec* codec);
-    void applyRxValue(const QVariant& value);
+    void applyRxFrame(const QVariantMap& values);
 private slots:
-    void on_slider_valueChanged(int value);
-
-    void on_spinBoxUpButton_clicked();
-
-    void on_spinBoxDownButton_clicked();
-
     void on_minEdit_editingFinished();
-
     void on_maxEdit_editingFinished();
-
     void on_stepEdit_editingFinished();
-
     void on_confButton_clicked();
-
     void on_prefixBox_stateChanged(int arg1);
-
     void on_suffixBox_stateChanged(int arg1);
-
     void on_deleteButton_clicked();
-
     void on_prefixTypeBox_currentIndexChanged(int index);
-
     void on_suffixTypeBox_currentIndexChanged(int index);
-
     void on_autoBox_stateChanged(int arg1);
-
     void on_sendButton_clicked();
-
-    void on_sliderEdit_editingFinished();
-
     void on_hexBox_stateChanged(int arg1);
-
-    void on_slider_actionTriggered(int action);
-
-    void onSliderReleased();
-    void on_bindBox_stateChanged(int arg1);
-    void on_bindRuleBox_currentTextChanged(const QString& text);
+    void on_protoButton_clicked();
+    void on_spinPlusButton_clicked();
+    void on_spinMinusButton_clicked();
 private:
+    struct SubControl
+    {
+        QString field;
+        QWidget *container = nullptr;
+        QLineEdit *commandEdit = nullptr;
+        QSlider *slider = nullptr;
+        QLineEdit *sliderEdit = nullptr;
+        QCheckBox *checkBox = nullptr;
+        QDoubleSpinBox *spinBox = nullptr;
+    };
+
     Ui::ControlItem *ui;
     Type type;
 
     void initUI();
-    QVariant currentValue() const;
-    QTextCodec* dataCodec;
-    bool m_sliderPageChanged = false;
-    qint64 m_lastSliderReleasedTimestamp = 0;
+    void rebuildSubControls(const QStringList &fields, const QMap<QString, QVariant> &values, const QVariant &fallback);
+    void clearSubControls();
+    SubControl createSubControl(const QString &field, const QVariant &value, bool hasValue);
+    QVariant valueOf(const SubControl &sub) const;
+    QVariant saveValueOf(const SubControl &sub) const;
+    void applyRangeToSubs();
+    void updateBindingUi();
+    void setRxText(const QString &fullText);
+    QVariantMap currentFieldValues() const;
+    QVariant currentSingleValue() const;
+    QByteArray buildRawData() const;
+    void applyBinding(const QString &rule, const QStringList &fields, const QString &dir,
+                      bool enabled, const QVariant &fallback);
+    int indexOfField(const QString &field) const;
+    QString ruleDisplayFields() const;
+    void sendIfAuto();
+
+    QTextCodec* dataCodec = nullptr;
+    QVector<SubControl> m_subs;
+    bool m_bindEnabled = false;
+    QString m_bindRule;
+    QStringList m_bindFields;
+    QString m_bindDir = QStringLiteral("both");
+    QMap<QString, QVariant> m_pendingFieldValues;
+    QVariant m_pendingContent;
+    bool m_hasPendingContent = false;
+    QMap<QString, QVariant> m_lastRxValues;
+    QStringList m_ruleNames;
     QMap<QString, QStringList> m_fieldsByRule;
     QMap<QString, QString> m_ruleDirections;
-    QString m_pendingBindRule;
-    QStringList m_pendingBindFields;
+    QTimer *m_sliderSendTimer = nullptr;
     bool m_applyingRx = false;
+    bool m_bulkUpdating = false;
 signals:
     void send(const QByteArray& data);
     void sendFrameRequest(const QString& rule, const QVariantMap& values);
-    void bindingChanged();
-
 };
 
 #endif // CONTROLITEM_H

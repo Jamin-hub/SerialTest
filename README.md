@@ -4,7 +4,7 @@
 A versatile Windows-only test tool for serial ports, Bluetooth, TCP/UDP and PEAK PCAN (CAN / CAN FD).  
 Repository: https://github.com/Jamin-hub/SerialTest  
 Fork from: https://github.com/wh201906/SerialTest     
-Version: 0.3.5.2  
+Version: 0.3.5.3  
 
 [中文介绍](doc/README/README_zh_CN.md)  
 
